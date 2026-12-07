@@ -9,7 +9,7 @@ import SimWalkCore
 
 /// `simwalk install` — finds Claude Code, Cursor and Codex on this machine and sets SimWalk up in each one chosen, ending with one summary.
 ///
-/// Claude Code's step is `install-hook`'s own install, not a copy of it, and its report is what that install changed, so the two cannot drift; `install-hook` stays for Claude Code alone. Codex is not supported yet and is said so, never a failure.
+/// Claude Code's step is `install-hook`'s own install, not a copy of it, and its report is what that install changed, so the two cannot drift; `install-hook` stays for Claude Code alone. Codex is not supported, support is not planned, and it is said so, never a failure.
 ///
 /// One agent's failure is said and the others still run; the exit status is 1 when any failed. A second run changes nothing and says so.
 struct InstallCommand: ParsableCommand {
@@ -19,7 +19,7 @@ struct InstallCommand: ParsableCommand {
             abstract: "Set SimWalk up in every agent found on this machine — Claude Code, Cursor — asking once per agent (idempotent; re-run to upgrade).",
             discussion: """
             Without a terminal to ask on, nothing is installed unless --yes, --all or --agent says what to install into.
-            Exits 1 when any agent's install failed; the others are still installed. Codex is not supported yet and is skipped.
+            Exits 1 when any agent's install failed; the others are still installed. Codex is not supported (support is not planned) and is skipped.
             """
         )
     }
@@ -141,7 +141,7 @@ struct InstallCommand: ParsableCommand {
                 emit(note)
             }
             guard pick.agent != .codex else {
-                emit("codex: not supported by simwalk yet — skipped")
+                emit("codex: not supported by simwalk, and support is not planned — skipped")
                 continue
             }
             let report = step(pick.agent, binary: binary)

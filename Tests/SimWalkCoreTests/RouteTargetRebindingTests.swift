@@ -252,6 +252,26 @@ struct RouteTargetRebindingTests {
         #expect(target.isStill(label: "About NetNewsWire", identifier: nil, frame: AXNode.Frame(x: 32, y: 609, width: 308, height: 52)))
     }
 
+    /// **SimWalk#303**: a switch chosen in the tree with no size, its row below the fold, is the one chosen once a swipe lays it out, and from then on is held to the size it was laid out at.
+    @Test
+    func anElementChosenWithNoSizeIsHeldToTheSizeItIsLaidOutAt() throws {
+        let unplaced = AXNode.Frame(x: 0, y: 0, width: 0, height: 0)
+        let onScreen = AXNode.Frame(x: 311, y: 420, width: 51, height: 31)
+        let target = try #require(Self.candidate(labelled: "Smart Invert", in: Self.screen([
+            AXNode(type: "Switch", frame: unplaced, label: "Smart Invert", identifier: "SMART_INVERT"),
+        ])))
+
+        #expect(!target.isStill(label: "Smart Invert", identifier: "SMART_INVERT", frame: onScreen))
+        #expect(target.laidOut(at: unplaced) == target)
+        let placed = target.laidOut(at: onScreen)
+        #expect(placed.node.frame == onScreen)
+        #expect(placed.isStill(label: "Smart Invert", identifier: "SMART_INVERT", frame: AXNode.Frame(x: 311, y: 200, width: 51, height: 31)))
+        #expect(!placed.isStill(label: "Smart Invert", identifier: "SMART_INVERT", frame: AXNode.Frame(x: 20, y: 200, width: 362, height: 53)))
+        #expect(!placed.isStill(label: "Classic Invert", identifier: "CLASSIC_INVERT", frame: onScreen))
+        // A candidate read with a size keeps it: a later read never re-sizes what is held.
+        #expect(placed.laidOut(at: AXNode.Frame(x: 20, y: 200, width: 362, height: 53)) == placed)
+    }
+
     /// An element chosen by its identifier is held to that identifier, whatever its label reads.
     @Test
     func anElementChosenByItsIdentifierIsHeldToIt() throws {

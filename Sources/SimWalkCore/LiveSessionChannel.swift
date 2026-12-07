@@ -138,7 +138,7 @@ public struct LiveSessionChannel: Sendable {
                 if let response = try response(to: number) {
                     return response
                 }
-                throw LiveSessionError.runnerExited(number: number, exit: exit)
+                throw LiveSessionError.runnerExited(number: number, exit: exit, step: (try? request(number))?.step?.progressLine)
             }
             guard now().timeIntervalSince(started) < timeout else {
                 throw LiveSessionError.noResponse(number: number, waited: timeout)

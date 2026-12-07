@@ -94,6 +94,11 @@ struct InstallHookCommand: ParsableCommand {
         try install(locations: locations, executable: executable, claude: claude, guide: guide, runnerSource: runnerSource, now: now).answer
     }
 
+    /// The line both install paths end with (SimWalk#306): an MCP server a client already started, Claude Code's or another's, keeps the binary it launched with, so it goes on refusing as the old binary until its session restarts.
+    static var runningServersNote: String {
+        "mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"
+    }
+
     /// ``answer(locations:executable:claude:guide:runnerSource:now:)`` and what it changed in Claude Code's configuration: the files it rewrote and whether it registered the server.
     static func install(
         locations: HookLocations,
@@ -114,7 +119,7 @@ struct InstallHookCommand: ParsableCommand {
             let answer = Answer(
                 header: "binary: \(executable.tildedPath)",
                 verdict: .reporting(qualifications: qualifications, detail: "runner installed — Claude Code not found, its registrations skipped"),
-                residue: residue
+                residue: residue + [Self.runningServersNote]
             )
             return Installed(answer: answer, claudeFound: false)
         }
@@ -147,6 +152,7 @@ struct InstallHookCommand: ParsableCommand {
             throw HookInstallError.claudeRefused(failures: failures, written: residue)
         }
 
+        residue.append(Self.runningServersNote)
         let answer = Answer(
             header: "binary: \(executable.tildedPath)",
             verdict: .reporting(qualifications: qualifications, detail: "registered for Claude Code — start a new session to pick it up"),

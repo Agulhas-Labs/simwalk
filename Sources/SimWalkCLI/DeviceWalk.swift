@@ -199,7 +199,7 @@ struct DeviceWalk {
         // The team is non-empty: the prerequisites refused otherwise.
         let team = team ?? ""
         let run: (String, [String]) throws -> Shell.Result = { try shell.run($0, $1) }
-        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run)
+        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run, hashNow: LaunchedBinary.hashNow)
         try builds.recordUse(of: source)
         let runner = RunnerInvocation(projectPath: source.projectPath, derivedDataPath: builds.directory(for: source).path, shell: shell)
         try runner.buildForDevice(udid: udid, team: team, runnerBundleID: runnerBundleID)

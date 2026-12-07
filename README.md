@@ -134,7 +134,7 @@ conformance.
 ## For coding agents
 
 [`simwalk install`](Docs/Reference.md#installing-with-simwalk-install) sets SimWalk up in Claude Code and
-Cursor, asking once per agent; Codex is not supported yet. It registers an
+Cursor, asking once per agent; Codex is not supported, and support is not planned. It registers an
 [MCP server](Docs/Reference.md#using-simwalk-from-a-coding-agent-mcp) (`simwalk mcp`, on stdio) whose tools
 `walk`, `validate`, `inspect`, `audit`, `diff`, `oracle`, `session` and `mirror` return the same text as
 the commands, an agent guide ([SimWalk.md](SimWalk.md)), and a hook. In a repository that has walkbooks,

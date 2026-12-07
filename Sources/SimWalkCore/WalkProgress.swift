@@ -114,12 +114,24 @@ public extension WalkProgress {
         public var action: String?
         /// The walkbook id of the screen.
         public var screen: String?
+        /// The route step the runner is taking on that screen, 1-based; `nil` between steps and for a run that does not record them (SimWalk#305).
+        public var routeStep: Int?
+        /// The number of steps in that screen's route.
+        public var routeSteps: Int?
+        /// That step in its progress-safe form (``Walkbook/RouteStep/progressLine``), never a `type` step's text.
+        public var routeAction: String?
+        /// `true` once that route is complete and the runner is capturing the screen's states; omitted otherwise (SimWalk#305).
+        public var capturing: Bool?
 
-        public init(index: Int, total: Int? = nil, action: String? = nil, screen: String? = nil) {
+        public init(index: Int, total: Int? = nil, action: String? = nil, screen: String? = nil, routeStep: Int? = nil, routeSteps: Int? = nil, routeAction: String? = nil, capturing: Bool? = nil) {
             self.index = index
             self.total = total
             self.action = action
             self.screen = screen
+            self.routeStep = routeStep
+            self.routeSteps = routeSteps
+            self.routeAction = routeAction
+            self.capturing = capturing
         }
     }
 
@@ -176,7 +188,25 @@ public extension WalkProgress {
         }
         if let next = Self.step(at: position + 1, of: screenIDs) {
             currentStep = next
+        } else {
+            currentStep?.clearRoute()
         }
+    }
+
+    /// The current screen's route taken to its end and the runner about to capture its states: the step fields cleared and the screen marked `capturing`, so a runner that dies in a capture is not reported as on the route's last step (SimWalk#305).
+    mutating func beginCapturing() {
+        currentStep?.clearRoute()
+        currentStep?.capturing = true
+    }
+
+    /// The runner about to take step `number` (1-based) of `count` in the current screen's route, written before the step so a runner that dies in it leaves it named (SimWalk#305).
+    ///
+    /// `action` is the step's ``Walkbook/RouteStep/progressLine``: what a status line may show. Does nothing when no screen is current.
+    mutating func beginRouteStep(_ number: Int, of count: Int, action: String) {
+        currentStep?.routeStep = number
+        currentStep?.routeSteps = count
+        currentStep?.routeAction = action
+        currentStep?.capturing = nil
     }
 
     /// The step for the screen at `position` (0-based) of `screenIDs`, 1-based as the file carries it; `nil` past the end.
@@ -185,5 +215,15 @@ public extension WalkProgress {
             return nil
         }
         return CurrentStep(index: position + 1, total: screenIDs.count, action: "walk \(screenIDs[position])", screen: screenIDs[position])
+    }
+}
+
+private extension WalkProgress.CurrentStep {
+    /// Forgets the route step and the capturing mark.
+    mutating func clearRoute() {
+        routeStep = nil
+        routeSteps = nil
+        routeAction = nil
+        capturing = nil
     }
 }

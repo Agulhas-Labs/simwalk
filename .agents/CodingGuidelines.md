@@ -209,6 +209,14 @@ from one runner function, not from two XCTest calls that look alike. `XCUIScreen
 and a step that hashes the other refuse every guard on an untouched screen. The core takes the value as an injected
 closure and a test pins that the closure, not the source's own call, is used (SimWalk#150).
 
+## A live element is read through `liveRead(of:)`
+In the runner, an element that can have gone since it was bound (after a drag, a tap, a Return, a sheet) is read
+only through `StepPerformer.liveRead(of:or:_:)`, never with a bare `frame`, `isHittable`, `value` or `isSelected`.
+XCUITest asks to interrupt the test when such a read finds no match, and XCTest interrupts even inside
+`XCTExpectFailure` and under `continueAfterFailure`. The walk then ends as a passed test with no manifest and no
+reason (SimWalk#305, #307). `liveRead(of:)` asks `exists` first and answers its fallback. A step that has lost its
+element refuses by name (`StepPerformer.tracked`) instead of reading the gone one.
+
 ## Determinism
 The runner executes a plan; it never improvises navigation. Anything time- or randomness-dependent
 takes its inputs explicitly (no naked `Date()`/`Date.now` in core logic paths) so a walk is

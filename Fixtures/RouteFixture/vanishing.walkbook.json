@@ -1,0 +1,21 @@
+{
+  "name": "route-fixture-vanishing",
+  "appBundleID": "dev.simwalk.route-fixture",
+  "screens": [
+    {
+      "id": "vanishing",
+      "expect": "route-vanishing",
+      "route": [
+        { "openURL": { "url": "simwalk-fixture://vanishing" } },
+        { "scrollTo": { "label": "Vanishing row", "position": "top" } }
+      ],
+      "states": [{ "theme": "light" }]
+    },
+    {
+      "id": "detail",
+      "expect": "route-detail",
+      "route": [{ "openURL": { "url": "simwalk-fixture://detail" } }],
+      "states": [{ "theme": "light" }]
+    }
+  ]
+}

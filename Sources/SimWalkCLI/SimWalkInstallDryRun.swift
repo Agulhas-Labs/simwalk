@@ -21,7 +21,7 @@ struct SimWalkInstallDryRun {
                 lines.append("cursor: would register the simwalk MCP server in \(directory.appendingPathComponent(AgentPaths.cursorMcpFileName).path)")
                 lines.append("cursor: would register the preToolUse hook in \(directory.appendingPathComponent(AgentPaths.cursorHooksFileName).path)")
             case .codex:
-                lines.append("codex: not supported by simwalk yet — would be skipped")
+                lines.append("codex: not supported by simwalk, and support is not planned — would be skipped")
             }
         }
         return lines

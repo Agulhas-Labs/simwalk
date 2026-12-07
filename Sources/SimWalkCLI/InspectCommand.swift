@@ -74,7 +74,7 @@ struct InspectCommand: ParsableCommand {
         let run: (String, [String]) throws -> Shell.Result = { try shell.run($0, $1) }
         // Resolved and recorded before the device is looked at, as a walk's is (`WalkCommand.prepare`), so a prune keeps
         // the build this read is about to use.
-        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run)
+        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run, hashNow: LaunchedBinary.hashNow)
         try builds.recordUse(of: source)
 
         let simulator = try Simulator.resolve(device, lease: lease, leases: leases, now: now(), shell: shell)

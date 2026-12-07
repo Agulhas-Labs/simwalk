@@ -94,7 +94,7 @@ extension StepPerformer {
         let started = Date()
         while true {
             let elapsed = Date().timeIntervalSince(started)
-            settle.record(Self.liveRead(or: nil) { element.value as? String }, at: elapsed)
+            settle.record(Self.liveRead(of: element, or: nil) { $0.value as? String }, at: elapsed)
             if settle.isSettled(at: elapsed) {
                 return settle
             }
@@ -117,7 +117,7 @@ extension StepPerformer {
     /// A coordinate tap neither scrolls the field into view nor checks what it lands on (a key of the keyboard an earlier `type` left up, a button at the field's edge), and `typeText` into a field without focus is an XCTest failure that ends the whole walk, where a refusal is one step that did not land.
     private func deleteText(of element: XCUIElement, tappingAt offset: CGVector) -> Bool {
         element.coordinate(withNormalizedOffset: offset).tap()
-        guard Self.liveRead(or: false, { (element.value(forKey: "hasKeyboardFocus") as? Bool) == true }) else {
+        guard Self.liveRead(of: element, or: false, { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }) else {
             return false
         }
         let count = TypedTextLanding.deleteKeystrokes(value: element.value as? String)

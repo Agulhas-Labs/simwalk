@@ -261,7 +261,7 @@ struct SessionCommandTests {
         fixture.processes.runner(77)
         fixture.processes.startTimes[77] = Date(timeIntervalSince1970: 3600)
 
-        #expect(throws: LiveSessionError.runnerExited(number: 1, exit: nil)) {
+        #expect(throws: LiveSessionError.runnerExited(number: 1, exit: nil, step: verb == "step" ? "tap 'Steps'" : nil)) {
             if verb == "read" {
                 _ = try SessionReadCommand.parse(["s1"]).perform(store: fixture.store, processes: fixture.processes, pause: fixture.pause, now: fixture.now)
             } else {
@@ -302,7 +302,7 @@ struct SessionCommandTests {
         }
 
         #expect(refusal.description.components(separatedBy: "\n") == [
-            "the session's runner stopped before answering request 1, leaving no exit record",
+            "the session's runner stopped before answering request 1\(verb == "step" ? " (tap 'Steps')" : ""), leaving no exit record",
             "result bundle: \(layout.resultBundle.path)",
             "failure: Test crashed with signal kill. (testSession())",
             "the last of xcodebuild's output (\(layout.runnerLog.path)):",

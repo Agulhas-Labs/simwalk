@@ -325,7 +325,7 @@ public extension Walkbook {
         /// How a step is written into a progress file's `currentStep.action` (`Docs/SIMWALK-PROGRESS.md`): ``description`` without what can hold a secret.
         ///
         /// A status line puts that file on screen. A `type` step's text may be a password (SimWalk#90); an `openURL` step's URL may carry a token in its userinfo, path, query or fragment, so only its scheme and host are kept (SimWalk#91).
-        var progressLine: String {
+        public var progressLine: String {
             switch self {
             case let .type(label, _, replace):
                 "type into '\(label)'" + (replace ? ", replacing its text" : "")

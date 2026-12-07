@@ -17,6 +17,9 @@
 # `loading.walkbook.json` walks home's `Loading` and `Stalled` buttons (`LoadingScreen`): a title and a labelled
 # `ProgressView` that gives way to its content after 3 s, or never (SimWalk#267).
 #
+# `vanishing.walkbook.json` walks `simwalk-fixture://vanishing` (`VanishingScreen`): a `scrollTo … (top)` whose placement drag
+# takes its row out of the list, so the runner's next live read is of an element that no longer resolves (SimWalk#307).
+#
 # `RouteFixtureFailureSpecimen` is a UI-test target that FAILS ON PURPOSE, with a scheme of its own (it is not in the
 # `RouteFixture` scheme, so building or testing RouteFixture is unchanged). It exists to make the result bundle
 # `Tests/SimWalkCoreTests/Fixtures/runner-failure-activities.json` is exported from; its test file says how.

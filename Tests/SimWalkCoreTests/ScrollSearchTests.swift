@@ -418,6 +418,31 @@ struct ScrollSearchTests {
         #expect(search.reach(target, at: placeholder, in: sheet, hittable: false) == .swipe(.up))
     }
 
+    /// **Apple Settings' `Smart Invert` on a 466 by 678 screen (SimWalk#303)**: a switch in the tree with no size, at `0,0`, under a table whose top is the screen's, is swiped up to.
+    ///
+    /// The row's cell is below the fold and its switch is not laid out yet. A frame with no area is nowhere, so it is not taken for wholly above the table and swiped down to at the list's start.
+    @Test
+    func anElementWithNoSizeUnderATableAtTheScreensTopIsSwipedUpTo() throws {
+        var search = ScrollSearch(label: "Smart Invert", limit: 12)
+        let unplaced = AXNode.Frame(x: 0, y: 0, width: 0, height: 0)
+        let screen = AXNode.Frame(x: 0, y: 0, width: 466, height: 678)
+        let settings = AXNode(type: "Application", frame: screen, children: [
+            AXNode(type: "Table", frame: screen, children: [
+                AXNode(type: "Cell", frame: AXNode.Frame(x: 20, y: 400, width: 362, height: 53), label: "Classic Invert"),
+                AXNode(type: "Cell", frame: AXNode.Frame(x: 20, y: 813, width: 362, height: 53), children: [
+                    AXNode(type: "Switch", frame: unplaced, label: "Smart Invert", identifier: "SMART_INVERT"),
+                ]),
+            ]),
+        ])
+        let target = try #require(Self.target("Smart Invert", in: settings))
+
+        #expect(ScrollSearch.direction(towards: target.node, at: unplaced, in: settings) == .up)
+        #expect(search.reach(target, at: unplaced, in: settings, hittable: false) == .swipe(.up))
+        // A sized frame resting exactly on the visible top is still wholly above it.
+        let resting = AXNode.Frame(x: 20, y: -53, width: 362, height: 53)
+        #expect(ScrollSearch.direction(towards: target.node, at: resting, in: settings) == .down)
+    }
+
     /// The home screen as the #280 capture read it: a header pinned above a scroll view whose visible part is y 299–874, and a `Partitioning` button in it at `y`.
     private static func pinnedHome(partitioningAt y: Double) -> AXNode {
         let screen = AXNode.Frame(x: 0, y: 0, width: 402, height: 874)

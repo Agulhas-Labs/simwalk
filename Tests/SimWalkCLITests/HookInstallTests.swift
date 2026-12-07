@@ -100,6 +100,7 @@ struct HookInstallTests {
         #expect(rule == source)
         #expect(rule.hasPrefix("---\npaths:"))
         #expect(answer.text.contains("mcp: registered simwalk"))
+        #expect(answer.text.contains("mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"))
     }
 
     /// With `CLAUDE_CONFIG_DIR` set, the install writes the settings and the rule under it and the uninstall takes them back from there (SimWalk#157).
@@ -176,6 +177,7 @@ struct HookInstallTests {
         #expect(claude.adds.count == 1)
         #expect(claude.vectors.count == runsAfterFirst)
         #expect(second.text.contains("mcp: already registered"))
+        #expect(second.text.contains("mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"))
     }
 
     @Test
@@ -432,6 +434,7 @@ struct HookInstallTests {
         }
         #expect(detail.contains("runner installed"))
         #expect(qualifications.contains { $0.contains("'claude' is not on PATH") && $0.contains("claude mcp add --transport stdio --scope user simwalk -- \(Self.executable) mcp") })
+        #expect(answer.text.contains(InstallHookCommand.runningServersNote))
     }
 
     /// SimWalk#16: the install snapshots the runner and pairs it with the binary being installed — what a walk from that binary builds, and nothing a walk from any other binary can find.

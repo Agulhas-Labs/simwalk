@@ -108,6 +108,16 @@ struct InstallFamilyTests {
         #expect(run.launches == [Fixture.Launch(executable: sift, arguments: ["install", "--agent", "cursor", "--agent", "codex", "--yes"])])
     }
 
+    /// The dry run says Codex would be skipped, and that support is not planned.
+    @Test
+    func codexDryRunSaysSupportIsNotPlanned() throws {
+        let fixture = try Fixture()
+        _ = try fixture.fakeSift()
+        let run = try fixture.run(["--agent", "codex", "--dry-run"], path: fixture.bin.path)
+
+        #expect(run.output.lines.contains("codex: not supported by simwalk, and support is not planned — would be skipped"), "\(run.output.text)")
+    }
+
     /// With `claude` on PATH the dry run names each Claude Code change where the step makes it, the status line in sift's segment file, and writes and runs nothing.
     @Test
     func claudeDryRunWithClaudeNamesTheRealDestinations() throws {

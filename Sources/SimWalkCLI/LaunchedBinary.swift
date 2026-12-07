@@ -22,6 +22,11 @@ struct LaunchedBinary {
         launched.hash
     }
 
+    /// Hashes the file at `url` as it is now, for the refusal path only: it tells a process whose binary was replaced after launch (SimWalk#306).
+    static func hashNow(_ url: URL) -> String? {
+        RunnerProject.hash(ofExecutableAt: url)
+    }
+
     /// Takes the hash now, before a deploy can replace the file under this process.
     static func capture() {
         _ = launched

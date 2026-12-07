@@ -636,6 +636,11 @@ struct WalkCommand: ParsableCommand {
                 checkingLaunch: { _ in
                     run.interruptionStop.isStopped ? nil : LaunchTimeoutCheck.line(attempts: launchRetry.attempts, executedPath: run.executedPath, bundleID: book.appBundleID, simulator: simulator, now: now(), shell: shell)
                 },
+                sayingWhereRunnerStopped: {
+                    let executed = (try? WalkbookLoader.load(contentsOf: URL(fileURLWithPath: run.executedPath))) ?? book
+                    let progress = telemetry.flatMap { try? Data(contentsOf: $0.writer.url) }.flatMap { try? WalkProgress.decoder().decode(WalkProgress.self, from: $0) }
+                    return WalkRunnerStop(bundleURL: outputURL, progress: progress, executed: executed.screens)
+                },
                 readingBundle: { try recorded ?? final.get() }
             )
         } catch var refusal as Refusal {
@@ -702,7 +707,7 @@ struct WalkCommand: ParsableCommand {
         // keyed to what it builds so no other source's walk can share or overwrite its products. Resolved
         // before anything is booted or installed: a binary with no runner of its own is a refusal knowable
         // from the machine, and finding it out after a boot and an install costs both for nothing.
-        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run)
+        let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run, hashNow: LaunchedBinary.hashNow)
         // Recorded the moment the runner is resolved, so a prune can tell what this directory builds and that a
         // walk is using it now — and so keeps the build, its snapshot and the binding naming it through the boot
         // and the install still to come, which take tens of seconds. A build directory's name is a hash nothing
@@ -878,12 +883,17 @@ extension WalkCommand {
         blamingCrashes blame: (Error) -> XCTestCrashBlame = { _ in .notApplicable },
         launchRetry: LaunchTimeoutRetry.Run? = nil,
         checkingLaunch: (RunnerFailureDiagnosis) -> String? = { _ in nil },
+        sayingWhereRunnerStopped stoppedAt: () -> WalkRunnerStop? = { nil },
         readingBundle read: () throws -> CaptureBundle
     ) throws -> Outcome {
         let bundle: CaptureBundle
         do {
             bundle = try read()
-        } catch {
+        } catch var error {
+            // A runner that exited with no failure and no manifest: say where it stopped rather than only that the manifest is missing (SimWalk#305).
+            if runnerFailure == nil, case .manifestMissing? = error as? CaptureBundleError, let stop = stoppedAt() {
+                error = stop
+            }
             // A save failure over a test that passed is not why the bundle is unreadable: the reader's error is the refusal, the save failure a line under it, and no result bundle to diagnose (SimWalk#289).
             let saveFailure = (runnerFailure as? RunnerError)?.resultBundleNotSavedReason == nil ? nil : runnerFailure
             let refusal = saveFailure == nil ? runnerFailure ?? error : error

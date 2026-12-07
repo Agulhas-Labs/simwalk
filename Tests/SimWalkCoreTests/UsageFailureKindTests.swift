@@ -157,6 +157,7 @@ struct UsageFailureKindTests {
             "the walk did not complete:   /Runner/WalkRunner.swift:207: error: Failed to get matching snapshots",
             "no walk runner is installed for this simwalk binary (sha256 2c947434) — the runner and the binary are two halves of one contract",
             "the walk runner snapshot for commit 9916b2d3 is not at /x any more — run `simwalk install-hook`",
+            "this simwalk process is running sha256 172dec35, but /x/simwalk now holds sha256 3ac05967, installed after it started — an MCP server keeps the binary its agent session started with",
             "SIMWALK_RUNNER_PROJECT points at /x, which is not there — a walk builds the runner from source, so that path must be a SimWalkRunner.xcodeproj",
             "cannot read this simwalk binary to tell which runner it was installed with — set SIMWALK_RUNNER_PROJECT",
             "/checkout is not a git checkout the runner can be snapshotted from (no .git directory)",

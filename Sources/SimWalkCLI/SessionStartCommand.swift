@@ -98,7 +98,7 @@ struct SessionStartCommand: ParsableCommand {
             let launchState = try state.map(Self.captureState)
             // Built before the device is touched, so a session that cannot have it is refused while that is cheap (SimWalk#154); `--animations` skips it.
             let animationsOffLibrary = try animations ? nil : animationsLibrary.map { try WalkCommand.builtLibrary($0).path }
-            let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run)
+            let source = try resolveRunner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run, hashNow: LaunchedBinary.hashNow)
             try builds.recordUse(of: source)
 
             let simulator = try Simulator.resolve(device, lease: lease, leases: leases, now: now(), shell: shell)

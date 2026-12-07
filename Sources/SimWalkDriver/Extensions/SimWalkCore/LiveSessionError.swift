@@ -10,7 +10,7 @@ public extension LiveSessionError {
     ///
     /// **Without them a dead runner is a bare loss**: the answer said only that the runner stopped, so a runner killed under load read the same as one that crashed on the app, and nothing was left to tell them apart once the session was ended and its directory removed. Read only once the runner is gone, so the bundle is as whole as `xcodebuild` left it. Anything else is returned as it is, and so is a stopped runner that kept neither file.
     func explained(by layout: LiveSessionLayout, testID: String, shell: Shell) -> LiveSessionError {
-        guard case let .runnerExited(number, nil, cause) = self, cause.isEmpty else { return self }
+        guard case let .runnerExited(number, nil, cause, step) = self, cause.isEmpty else { return self }
         var found: [String] = []
         if FileManager.default.fileExists(atPath: layout.resultBundle.path) {
             found += RunnerFailureDiagnosis.read(resultBundlePath: layout.resultBundle.path, testID: testID, shell: shell).lines
@@ -21,7 +21,7 @@ public extension LiveSessionError {
                 found += ["the last of xcodebuild's output (\(layout.runnerLog.path)):"] + tail.map { "  \($0)" }
             }
         }
-        return .runnerExited(number: number, exit: nil, cause: found)
+        return .runnerExited(number: number, exit: nil, cause: found, step: step)
     }
 
     /// The last ``outputTailLength`` lines of `xcodebuild`'s output that say something: blank lines and its own timestamped `[MT]` diagnostics, which fill the end of every run's log alike, are left out.

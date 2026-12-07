@@ -134,7 +134,7 @@ struct InstallCommandTests {
         #expect(!FileManager.default.fileExists(atPath: scratch.settings.path))
     }
 
-    /// Codex is not supported: said in one line, never a failure.
+    /// Codex is not supported and support is not planned: said in one line, never a failure.
     @Test
     func codexIsSkippedWithoutFailing() throws {
         let scratch = try HookInstallTests.Scratch()
@@ -142,7 +142,7 @@ struct InstallCommandTests {
 
         try Self.command(["--agent", "codex"], scratch: scratch, output: output).run()
 
-        #expect(output.lines.contains("codex: not supported by simwalk yet — skipped"))
+        #expect(output.lines.contains("codex: not supported by simwalk, and support is not planned — skipped"))
     }
 
     /// With no terminal to ask on and no flag, nothing is installed and the text names `simwalk install --yes`.

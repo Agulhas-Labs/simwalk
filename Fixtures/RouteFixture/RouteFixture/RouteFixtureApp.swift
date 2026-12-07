@@ -7,7 +7,7 @@ import SwiftUI
 
 /// A generic subject for the walk's route steps and capture states: a home screen and the screens a URL can reach from it.
 ///
-/// `simwalk-fixture://detail` opens the detail screen and `simwalk-fixture://location` the location screen and `simwalk-fixture://banner` the banner screen and `simwalk-fixture://pulse` the pulse screen; any other URL leaves the app on home. Home carries a horizontal run of three texts, which is what a `layoutDirection` state is judged by: right to left in tree order under `rtl`.
+/// `simwalk-fixture://detail` opens the detail screen and `simwalk-fixture://location` the location screen and `simwalk-fixture://banner` the banner screen and `simwalk-fixture://pulse` the pulse screen and `simwalk-fixture://vanishing` the vanishing screen; any other URL leaves the app on home. Home carries a horizontal run of three texts, which is what a `layoutDirection` state is judged by: right to left in tree order under `rtl`.
 @main
 struct RouteFixtureApp: App {
     @UIApplicationDelegateAdaptor private var delegate: OrientationDelegate
@@ -65,6 +65,8 @@ struct RouteFixtureApp: App {
                     BannerScreen()
                 case .pulse:
                     PulseScreen()
+                case .vanishing:
+                    VanishingScreen()
                 case .values:
                     ValuesList(path: $path, done: strategyDone)
                 case .strategy:
@@ -101,6 +103,7 @@ private enum Route: Hashable {
     case location
     case banner
     case pulse
+    case vanishing
     case values
     case strategy
     case loading
@@ -118,9 +121,41 @@ private enum Route: Hashable {
             self = .banner
         case "pulse":
             self = .pulse
+        case "vanishing":
+            self = .vanishing
         default:
             return nil
         }
+    }
+}
+
+/// A list whose "Vanishing row" is taken out the moment the list is dragged, so the element a `scrollTo … (top)` placement binds is gone by the next live read of its frame: the shape of SimWalk#305, which `vanishing.walkbook.json` walks (SimWalk#307).
+private struct VanishingScreen: View {
+    @State private var dragged = false
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(1 ... 40, id: \.self) { row in
+                    if row != 8 {
+                        Text("Row \(row)")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    } else if !dragged {
+                        Text("Vanishing row")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                }
+            }
+            .padding()
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting {
+                dragged = true
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("route-vanishing")
+        .navigationTitle("Vanishing")
     }
 }
 

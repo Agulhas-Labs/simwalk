@@ -90,14 +90,14 @@ struct StepPerformer {
             // falls on a covered tab only: it is refused after `Self.timeout` (10 s) of polling, on top of the
             // one 10 s deadline that `locateTab` and the rebind share above; a hittable tab passes on the first read.
             let hittableDeadline = Date().addingTimeInterval(Self.timeout)
-            var hittable = Self.liveRead(or: false) { element.isHittable }
+            var hittable = Self.liveRead(of: element, or: false) { $0.isHittable }
             while !hittable, Date() < hittableDeadline {
                 Thread.sleep(forTimeInterval: Self.settleInterval)
-                hittable = Self.liveRead(or: false) { element.isHittable }
+                hittable = Self.liveRead(of: element, or: false) { $0.isHittable }
             }
             // SimWalk#95 and #106 are decided in the core (`TabStepAction`): a covered tab is refused whatever
             // it reports as selected, a selected one is landed on untouched, any other is tapped.
-            switch TabStepAction.decide(label: label, hittable: hittable, selected: hittable && Self.liveRead(or: false) { element.isSelected }) {
+            switch TabStepAction.decide(label: label, hittable: hittable, selected: hittable && Self.liveRead(of: element, or: false) { $0.isSelected }) {
             case let .refuse(reason):
                 return .blocked(reason: reason)
             case .landUntouched:
@@ -171,16 +171,20 @@ struct StepPerformer {
             let binding = try TargetResolution.bind(choice, labelled: label, in: app, quiet: quiet, budget: budget) {
                 TargetResolution.element(for: $0, labelled: label, in: app)
             }
-            guard case let .element(element, target, _) = binding else {
+            guard case let .element(element, chosen, _) = binding else {
                 return .blocked(reason: binding.refusal(doing: "scrolled to"))
             }
+            var target = chosen
             // The bound element is read afresh at every access, and an index can name a later row once a
             // lazy list recycles the ones above; so each read checks it is still the element chosen
             // (`RouteTarget.Candidate.isStill`) before it can count as arrived.
             while true {
-                guard Self.isStill(element, as: target) else {
+                // An element chosen before the list laid it out has no size to be held to until a swipe gives it
+                // one (`RouteTarget.Candidate.laidOut`, SimWalk#303).
+                guard let still = Self.tracked(element, as: target) else {
                     return .blocked(reason: "\(target.description) was lost while scrolling to it: what is bound in its place no longer carries its label at its size")
                 }
+                target = still
                 // The live frame, so the swipe goes towards where the element is now (SimWalk#280).
                 switch try search.reach(target, at: TargetResolution.frame(element.frame), in: AXTreeCapture.tree(of: app), hittable: element.isHittable) {
                 case let .swipe(direction):
@@ -283,12 +287,12 @@ struct StepPerformer {
             // refused as before, and every other tap is spared a live query.
             // Hittability is polled to a short deadline, as the tab path's is: a row can be read while the
             // screen is still settling, and one read would call it covered (SimWalk#126).
-            let selected = target.node.isSelected && Self.liveRead(or: false) { element.isSelected }
-            var hittable = selected && Self.liveRead(or: false) { element.isHittable }
+            let selected = target.node.isSelected && Self.liveRead(of: element, or: false) { $0.isSelected }
+            var hittable = selected && Self.liveRead(of: element, or: false) { $0.isHittable }
             let hittableDeadline = Date().addingTimeInterval(Self.selectedHittableWait)
             while selected, !hittable, Date() < hittableDeadline {
                 Thread.sleep(forTimeInterval: Self.settleInterval)
-                hittable = Self.liveRead(or: false) { element.isHittable }
+                hittable = Self.liveRead(of: element, or: false) { $0.isHittable }
             }
             guard gesture.apply(to: element, deliveredAfterTimeout: deliveredAfterTimeout) else { return .blocked(reason: SynthesisTimeout.refusal(gesture.synthesized, on: label)) }
             if expectingNoChange {
@@ -368,7 +372,7 @@ struct StepPerformer {
                 )
                 return .landedAs(.systemTap(label: label, atLaunch: atLaunch, owner: .springboard), sheetClosed: gone)
             }
-            let springBoardShowedSheet = Self.liveRead(or: false) { springboard.alerts.firstMatch.exists }
+            let springBoardShowedSheet = Self.liveRead(of: springboard.alerts.firstMatch, or: false) { _ in true }
             let current = try sheetReads.appTree()
             if let admitted = search.poll(current, springBoardShowedSheet: springBoardShowedSheet, find: { Self.firstTappable(label, in: app, where: $0) }) {
                 let gone = try Self.tapSystemControl(admitted, reading: sheetReads.appTree) { scope.stillHolds(admitted.node, in: $0) }
@@ -445,8 +449,7 @@ struct StepPerformer {
             among: matches,
             snapshot: { element in (try? element.snapshot()).map { AXTreeCapture.node(of: $0) } },
             live: { element -> CGRect? in
-                guard element.exists else { return nil }
-                return liveRead(or: nil) {
+                liveRead(of: element, or: nil) { element in
                     let frame = element.frame
                     return element.isHittable ? frame : nil
                 }
@@ -517,15 +520,16 @@ struct StepPerformer {
 
     /// The value of the text-entry element holding keyboard focus: `.none` when none does (or it carries no string value), `.unreadable` when a live read of a candidate failed and no other held a value (SimWalk#96).
     ///
-    /// Only text-entry types are asked, so the field is what is read and not a focused container around it. Every read is a `liveRead`: a Done or Return that dismisses the keyboard takes the field out between `exists` and `value`, and a read that records an issue there would fail the whole walk (SimWalk#60, #94).
+    /// Only text-entry types are asked, so the field is what is read and not a focused container around it. Every read is a `liveRead`: a field a Done or Return has already taken out answers `.unreadable` rather than interrupting the walk, though one that goes in the instant between `liveRead`'s own `exists` and `value` still ends the test (SimWalk#60, #94, #307).
     private static func focusedFieldValue(in app: XCUIApplication) -> FocusedFieldValue {
         let queries = [app.textFields, app.secureTextFields, app.textViews, app.searchFields]
         let focus = NSPredicate(format: "hasKeyboardFocus == true")
         var unreadable = false
         for query in queries {
             let focused = query.matching(focus).firstMatch
-            let value = liveRead(or: FocusedFieldValue.unreadable) {
-                (focused.exists ? focused.value as? String : nil).map(FocusedFieldValue.value) ?? .none
+            guard focused.exists else { continue }
+            let value = liveRead(of: focused, or: FocusedFieldValue.unreadable) {
+                ($0.value as? String).map(FocusedFieldValue.value) ?? .none
             }
             if value == .unreadable {
                 unreadable = true
@@ -588,7 +592,7 @@ struct StepPerformer {
         SystemTapScroll.keepsDragging(
             over: app.descendants(matching: .any).matching(TargetResolution.labelPredicate(label)).allElementsBoundByIndex,
             snapshot: { element in (try? element.snapshot()).map { AXTreeCapture.node(of: $0) } },
-            hittable: { element in element.exists && liveRead(or: false) { element.isHittable } }
+            hittable: { element in liveRead(of: element, or: false) { $0.isHittable } }
         )
     }
 
@@ -631,10 +635,12 @@ struct StepPerformer {
 }
 
 extension StepPerformer {
-    /// What `read` answers, or `fallback` where XCUITest recorded an issue during it — a live read of a system sheet's element that failed answers as the element having gone (SimWalk#60).
+    /// What `read` answers of `element`, or `fallback` where `element` does not exist or XCUITest recorded an issue during the read — a live read of an element that has gone answers as the element having gone (SimWalk#60, #307).
     ///
-    /// **A failed read is an answer, never a test failure.** `exists` answers false rather than failing, but the reads after it do not: an element can go between `exists` and its frame, and `isHittable` on a HealthKit cell a drag left under the sheet's header records "Activation point invalid" (iOS 27.0, 2026-09-24) — the walk failed with the candidate unanswered. So the read runs as a non-strict expected failure, as the graft's count does (SimWalk#48): an issue there is marked expected rather than recorded against the walk, none is no issue at all, and any issue makes the answer `fallback`, since the value XCUITest hands back after recording one says nothing about the element.
-    static func liveRead<Value>(or fallback: Value, _ read: () -> Value) -> Value {
+    /// **A read of an element that no longer resolves ends the test, expected failure or not** (SimWalk#307, measured on iOS 27.0, 2026-12-06). When `frame`, `isHittable`, `value` or `isSelected` finds no match, XCUITest records "Failed to get matching snapshot" as an issue that asks to interrupt the test, and `XCTestCase` interrupts after recording any such issue by throwing an Objective-C exception that unwinds the test method to its tear-down. `continueAfterFailure` is not consulted, and `XCTExpectFailure` only changes how the issue is recorded, never whether it interrupts: the run reports one expected failure and no failed test, and a walk ends without its manifest (the #305 walk; `Interrupting test execution` follows the expected failure in the session log). So `element.exists` is asked first, which answers false without recording anything, and a gone element answers `fallback` before any read that would resolve it. A narrow window remains: an element that goes between `exists` and the read still ends the test. Catching the exception instead was not done: the exception is XCTest's private control flow, what XCTest does with a test that swallowed one is undocumented, and under `XCTShouldExitOnTestInterruption` it exits the process rather than throw.
+    ///
+    /// The read still runs as a non-strict expected failure, as the graft's count does (SimWalk#48), for the issues that do not interrupt: `isHittable` on a HealthKit cell a drag left under a sheet's header records "Activation point invalid" (iOS 27.0, 2026-09-24). An issue there is marked expected rather than recorded against the walk, none is no issue at all, and any issue makes the answer `fallback`, since the value XCUITest hands back after recording one says nothing about the element. A caller for whom an absent element means something other than `fallback` asks `exists` itself first.
+    static func liveRead<Value>(of element: XCUIElement, or fallback: Value, _ read: (XCUIElement) -> Value) -> Value {
         var failed = false
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
@@ -642,8 +648,9 @@ extension StepPerformer {
             failed = true
             return true
         }
-        let value = XCTExpectFailure("a system sheet's element can fail a live read: gone, or under the sheet's header (SimWalk#60)", options: options) {
-            read()
+        let value = XCTExpectFailure("a live read can fail on an element that is under a sheet's header or went after `exists` (SimWalk#60, #307)", options: options) {
+            // Inside the block, so an issue `exists` records itself (a query timeout) answers `fallback` as a read's does.
+            element.exists ? read(element) : fallback
         }
         return failed ? fallback : value
     }
@@ -690,10 +697,12 @@ extension StepPerformer {
         }
     }
 
-    /// Whether `element`, read again, is still the one `target` chose (`RouteTarget.Candidate.isStill`) — `false` once it is gone.
-    static func isStill(_ element: XCUIElement, as target: RouteTarget.Candidate) -> Bool {
-        guard element.exists else { return false }
-        return target.isStill(label: element.label, identifier: element.identifier, frame: TargetResolution.frame(element.frame))
+    /// `target` as `element` reads now while a `scrollTo` swipes towards it: held to the size it is first read laid out at (`RouteTarget.Candidate.laidOut`), or `nil` once it is gone or is no longer the one chosen.
+    static func tracked(_ element: XCUIElement, as target: RouteTarget.Candidate) -> RouteTarget.Candidate? {
+        guard element.exists else { return nil }
+        let frame = TargetResolution.frame(element.frame)
+        let placed = target.laidOut(at: frame)
+        return placed.isStill(label: element.label, identifier: element.identifier, frame: frame) ? placed : nil
     }
 
     /// A control a `systemTap` takes: the node its snapshot read, and the point a tap on it lands on.

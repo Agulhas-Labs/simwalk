@@ -50,8 +50,10 @@ public extension UsageFailureKind {
             // these embed the runner's captured output, which can itself quote a lower-level error.
             ("the walk runner could not be built", .runnerFailed),
             ("the walk did not complete:", .runnerFailed),
+            ("the runner exited during screen '", .runnerFailed),
             ("no walk runner is installed for this simwalk binary", .runnerFailed),
             ("the walk runner snapshot for commit", .runnerFailed),
+            ("this simwalk process is running sha256", .runnerFailed),
             ("must be a SimWalkRunner.xcodeproj", .runnerFailed),
             ("cannot read this simwalk binary to tell which runner", .runnerFailed),
             ("is not a git checkout the runner can be snapshotted from", .runnerFailed),

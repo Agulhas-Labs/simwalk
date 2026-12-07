@@ -57,7 +57,12 @@ public struct ScrollSearch: Sendable {
     /// Which way to swipe towards `element`, read live at `frame`, that a tap would not land on yet (SimWalk#280): down, revealing what is above, only when it lies wholly above the visible top of its scroll container (of the screen, where it sits in none); otherwise up.
     ///
     /// **Only on that evidence.** A table reports a row it has not laid out yet at its scroll view's top corner (SimWalk#241, a sheet's row below the fold read at `0,117`), so an element read inside the visible part is not known to be above: swiping down there would pull a sheet at its start down, or fire a refresh, where the swipe up that reaches the row has always worked.
+    ///
+    /// **Never on a frame with no area** (SimWalk#303). A row below the fold whose cell exists and whose control does not yet is read zero-sized at `0,0` (Apple Settings' `Smart Invert` switch on a 466 by 678 screen, iOS 27.2, its table at y 0): its bottom edge, 0, is not above the table's top, 0, by any reading, yet `<=` took it for wholly above, the step swiped down twice at the list's start and refused. A sized frame resting exactly on the visible top is still above.
     public static func direction(towards element: AXNode, at frame: AXNode.Frame, in tree: AXNode) -> Direction {
+        // A frame with no area is an element the app has not laid out, which is nowhere: its 0,0 is not a place above
+        // anything. On a table whose own top is the screen's (y 0), it read as wholly above and was swiped down to.
+        guard frame.hasArea else { return .up }
         var live = element
         live.frame = frame
         let screen = tree.screenBounds

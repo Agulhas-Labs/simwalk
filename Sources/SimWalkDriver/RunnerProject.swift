@@ -32,7 +32,8 @@ public struct RunnerProject {
         checkout: URL? = compiledCheckout,
         store: RunnerStore = .standard(),
         run: (String, [String]) throws -> Shell.Result,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        hashNow: (URL) -> String? = { _ in nil }
     ) throws -> RunnerSource {
         // 1. Told explicitly. An override that points at nothing is a mistake worth reporting rather than
         //    quietly falling through to a guess the caller did not ask for.
@@ -72,12 +73,22 @@ public struct RunnerProject {
             }
         }
         guard let binding = found else {
+            try refuseIfStale(launchedHash: hash, executable: executable, hashNow: hashNow)
             throw RunnerProjectError.notInstalled(binaryHash: hash, latest: store.latestBinding(), variable: overrideVariable, shipped: shippedReason, packaged: checkout == nil)
         }
         guard fileManager.fileExists(atPath: binding.projectPath) else {
+            try refuseIfStale(launchedHash: hash, executable: executable, hashNow: hashNow)
             throw RunnerProjectError.snapshotMissing(path: binding.snapshot, commit: binding.commit, packaged: checkout == nil)
         }
         return RunnerSource(projectPath: binding.projectPath, commit: binding.commit, origin: .installed)
+    }
+
+    /// Throws `RunnerProjectError.staleProcess` when the file at `executable` now holds other bytes than this process launched with (SimWalk#306).
+    ///
+    /// A long-lived MCP server keeps the binary its agent session started with, so an install after that cannot help it. Only the refusal path calls this, so the re-hash never costs a walk anything; a file that is gone or unreadable, or that still matches, leaves the caller's own refusal to stand.
+    static func refuseIfStale(launchedHash: String, executable: URL?, hashNow: (URL) -> String?) throws {
+        guard let executable, let now = hashNow(executable), now != launchedHash else { return }
+        throw RunnerProjectError.staleProcess(launchedHash: launchedHash, path: executable.path, currentHash: now)
     }
 
     /// The environment variable that overrides every other route.

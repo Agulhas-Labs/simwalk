@@ -18,7 +18,7 @@ struct BarClearance {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let bounds = app.frame
         while true {
-            if let live = StepPerformer.liveRead(or: nil, { Optional(element.frame) }) {
+            if let live = StepPerformer.liveRead(of: element, or: nil, { Optional($0.frame) }) {
                 node.frame = AXNode.Frame(x: Double(live.minX), y: Double(live.minY), width: Double(live.width), height: Double(live.height))
             }
             let tree = try AXTreeCapture.tree(of: app)
@@ -45,23 +45,23 @@ struct BarClearance {
 
     /// Drags the content until `element`'s top edge rests just below the top of its scroll container, after it has landed clear of the bars (`scrollTo` with `position: "top"`, SimWalk#270).
     ///
-    /// `ScrollPlacement` decides each drag from the element's live frame, its container's frame in a fresh tree and the bars in front of the container's top; this keeps the reads and the drags: at most `ScrollPlacement.maxDrags`, each slow and held at its end, along the container's middle, in `ScrollPlacement.Loop`, which adapts the slop to what each drag measured and ends at the end of the list, where the step still lands. The element is where the list left it then, and the step says nothing of that: a landed step carries no note. Last, `clearOfBars` runs again so the element is never left under a bar.
+    /// `ScrollPlacement` decides each drag from the element's live frame, its container's frame in a fresh tree and the bars in the tree, each marked in front or not (the target follows the bars in front, the drag keeps off them all); this keeps the reads and the drags: at most `ScrollPlacement.maxDrags`, each slow and held at its end, along the container's middle, in `ScrollPlacement.Loop`, which adapts the slop to what each drag measured and ends at the end of the list, where the step still lands. The element is where the list left it then, and the step says nothing of that: a landed step carries no note. Last, `clearOfBars` runs again so the element is never left under a bar.
+    ///
+    /// Each read first checks the element is still the one chosen (`StepPerformer.tracked`), and the step is refused, naming it, when a drag lost it: reading the frame of an element that is gone makes XCTest end the whole test as passed, even inside `liveRead`'s expected failure, which is how a drag pressed on a tab bar ended walks with no manifest (SimWalk#305).
     static func placeAtTop(_ element: XCUIElement, as target: RouteTarget.Candidate, in app: XCUIApplication) throws -> StepPerformer.StepResult {
         var node = target.node
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let bounds = app.frame
         let screen = AXNode.Frame(x: Double(bounds.minX), y: Double(bounds.minY), width: Double(bounds.width), height: Double(bounds.height))
-        func readFrame() {
-            if let live = StepPerformer.liveRead(or: nil, { Optional(element.frame) }) {
-                node.frame = AXNode.Frame(x: Double(live.minX), y: Double(live.minY), width: Double(live.width), height: Double(live.height))
-            }
-        }
         var loop = ScrollPlacement.Loop()
         while true {
-            readFrame()
+            guard StepPerformer.tracked(element, as: target) != nil else {
+                return .blocked(reason: "\(target.description) was lost while placing it at the top: after \(loop.drags) drag\(loop.drags == 1 ? "" : "s") nothing bound in its place carries its label at its size")
+            }
+            node.frame = StepPerformer.liveRead(of: element, or: node.frame) { TargetResolution.frame($0.frame) }
             let tree = try AXTreeCapture.tree(of: app)
             let container = ScrollPlacement.containerFrame(of: node, in: tree) ?? screen
-            let bars = ScrollPlacement.bars(in: tree).filter { isInFront($0, in: app) }.map(\.frame)
+            let bars = ScrollPlacement.bars(in: tree).map { ScrollPlacement.Bar($0, isInFront: isInFront($0, in: app)) }
             guard case let .drag(x, fromY, toY) = loop.next(element: node.frame, container: container, bars: bars, screen: screen) else {
                 break
             }
@@ -83,9 +83,10 @@ struct BarClearance {
         case "Toolbar": app.toolbars
         default: app.navigationBars
         }
-        return StepPerformer.liveRead(or: true) {
-            let twins = query.allElementsBoundByIndex.filter { TargetResolution.frame($0.frame, exactlyMatches: bar.frame) }
-            return twins.isEmpty || twins.contains { $0.isHittable }
+        // Each bar bound by index is read through `liveRead`, so one that went since the query was counted is no twin (SimWalk#307).
+        let twins = query.allElementsBoundByIndex.filter { bound in
+            StepPerformer.liveRead(of: bound, or: false) { TargetResolution.frame($0.frame, exactlyMatches: bar.frame) }
         }
+        return twins.isEmpty || twins.contains { twin in StepPerformer.liveRead(of: twin, or: true) { $0.isHittable } }
     }
 }

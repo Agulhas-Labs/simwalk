@@ -28,6 +28,8 @@ final class WalkRunner: XCTestCase {
     private var turnedToApp = false
     /// The records the device walk's measure runs produced (`SIMWALK_PERFORMANCE_JSON`), filed on each capture they name (SimWalk#67, M4); empty on every other walk.
     private var measured = MeasuredPerformance()
+    /// The progress file a walk writes the route step it is about to take into, so a runner that dies in a step leaves it named (SimWalk#305); `nil` when nobody is watching.
+    private var routeProgress: ProgressWriter?
 
     override func setUp() {
         super.setUp()
@@ -91,6 +93,7 @@ final class WalkRunner: XCTestCase {
         let progress = environment[Input.progress].map { ProgressWriter.adopting(url: URL(fileURLWithPath: $0)) }
         let screenIDs = walkbook.screens.map(\.id)
         progress?.commit { $0.beginScreens(screenIDs) }
+        routeProgress = progress
         var records: [CaptureManifest.ScreenRecord] = []
         for (position, screen) in walkbook.screens.enumerated() {
             let record = walk(screen, of: walkbook, in: app, over: baseEnvironment, writer: writer)
@@ -609,6 +612,7 @@ final class WalkRunner: XCTestCase {
             // The quiet period of the screen this step is taken on, not the one the route leads to.
             let stepQuiet = SettleWindow.quiet(forStep: index, of: screen, in: walkbook, default: Self.settleQuiet)
             let stoppedHere = landed + screen.route[index...]
+            routeProgress?.commit { $0.beginRouteStep(index + 1, of: screen.route.count, action: step.progressLine) }
             let result: StepPerformer.StepResult
             do {
                 // One per step, so a remote sheet's root found by the step's first read is read first by the rest.
@@ -635,6 +639,7 @@ final class WalkRunner: XCTestCase {
                 landed.append(recorded)
             }
         }
+        routeProgress?.commit { $0.beginCapturing() }
         return FollowedRoute(probe: RouteProbe(screenID: screen.id, route: landed, outcome: .resolved), bound: bound, landing: landing)
     }
 

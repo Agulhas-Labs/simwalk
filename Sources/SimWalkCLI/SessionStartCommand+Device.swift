@@ -58,7 +58,7 @@ extension SessionStartCommand {
             throw LiveSessionHostError.alreadyRunning(udid: udid, id: live.id, pid: live.pid)
         }
         let run: (String, [String]) throws -> Shell.Result = { try shell.run($0, $1) }
-        let source = try effects.runner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run)
+        let source = try effects.runner?() ?? RunnerProject.resolve(executable: LaunchedBinary.url, binaryHash: { LaunchedBinary.hash }, run: run, hashNow: LaunchedBinary.hashNow)
         try effects.builds.recordUse(of: source)
         let runner = RunnerInvocation(projectPath: source.projectPath, derivedDataPath: effects.builds.directory(for: source).path, shell: shell)
         // A cancel during the prerequisites starts no build: 20–40 s on a phone, for a runner that would never be spawned.

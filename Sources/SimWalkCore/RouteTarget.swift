@@ -342,6 +342,16 @@ public extension RouteTarget {
             return named && frame.hasSteadySize(with: node.frame)
         }
 
+        /// This candidate held to the size it was first read laid out at: itself, unless the snapshot read it with no area and `frame`, its live frame now, has one — then the same candidate with that frame as its node's (SimWalk#303).
+        ///
+        /// **A size that was never read cannot be held steady.** A row below the fold whose cell exists and whose control does not yet is in the tree zero-sized (Apple Settings' `Smart Invert` switch on a 466 by 678 screen, iOS 27.2). The first swipe lays it out, `51×31`, and `isStill` compared that with the `0×0` the step chose and called the element lost. So the first sized read is taken as the element's size, and every read after it is held to that as any other candidate's is; the label or identifier is held throughout.
+        public func laidOut(at frame: AXNode.Frame) -> Candidate {
+            guard !node.frame.hasArea, frame.hasArea else { return self }
+            var placed = node
+            placed.frame = frame
+            return Candidate(node: placed, match: match, index: index, insideBar: insideBar, reach: reach, path: path)
+        }
+
         fileprivate var kind: Kind {
             if RouteTarget.chromeTypes.contains(node.type) || !node.isEnabled || node.frame.width <= 0 || node.frame.height <= 0 {
                 return .unusable

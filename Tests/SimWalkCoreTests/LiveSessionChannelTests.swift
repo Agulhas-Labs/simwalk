@@ -96,6 +96,20 @@ struct LiveSessionChannelTests {
         #expect(try channel.exitRecord()?.summary == "exited on its own: no request for 15 min (2 served)")
     }
 
+    /// A runner that died answering a `step` request is refused naming that step, progress-safe (SimWalk#305).
+    @Test
+    func aRunnerThatDiedOnAStepRefusalNamesTheStep() throws {
+        let directory = try TemporaryDirectory()
+        let channel = try Self.channel(in: directory)
+        let number = try channel.send(.step, step: .scrollTo(label: "TYRES", position: "top"))
+
+        let refusal = try #require(#expect(throws: LiveSessionError.self) {
+            try channel.awaitResponse(to: number, timeout: 60, isRunnerAlive: { false }, pause: { _ in }, now: { Self.start })
+        })
+
+        #expect(refusal.description == "the session's runner stopped before answering request 1 (scrollTo 'TYRES' (top)), leaving no exit record")
+    }
+
     /// A runner still alive that never answers ends the wait at its timeout.
     @Test
     func awaitEndsAtItsTimeoutWhenTheRunnerNeverAnswers() throws {

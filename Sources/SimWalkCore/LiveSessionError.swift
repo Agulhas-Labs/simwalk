@@ -14,8 +14,10 @@ public enum LiveSessionError: Error, Equatable, CustomStringConvertible {
     case notWritable(path: String, reason: String)
     /// The runner stopped before answering.
     ///
+    /// `step` is the request's route step in its progress-safe form, when it was a step (SimWalk#305).
+    ///
     /// `cause` is what the host found the runner left behind when it wrote no exit record — its result bundle's failure, the last of `xcodebuild`'s output (SimWalk#240) — a line each; empty when nothing was kept.
-    case runnerExited(number: Int, exit: LiveSessionExit?, cause: [String] = [])
+    case runnerExited(number: Int, exit: LiveSessionExit?, cause: [String] = [], step: String? = nil)
     /// The runner is still running and has not answered within the wait.
     case noResponse(number: Int, waited: TimeInterval)
     /// A device exchange was filed under a number that already has a request: two answers under one number.
@@ -33,8 +35,8 @@ public enum LiveSessionError: Error, Equatable, CustomStringConvertible {
             "session file \(path) is torn or not what its name says: \(reason)"
         case let .notWritable(path, reason):
             "cannot write session file \(path): \(reason)"
-        case let .runnerExited(number, exit, cause):
-            "the session's runner stopped before answering request \(number)\(exit.map { " — \($0.summary)" } ?? ", leaving no exit record")"
+        case let .runnerExited(number, exit, cause, step):
+            "the session's runner stopped before answering request \(number)\(step.map { " (\($0))" } ?? "")\(exit.map { " — \($0.summary)" } ?? ", leaving no exit record")"
                 + cause.map { "\n\($0)" }.joined()
         case let .noResponse(number, waited):
             "the session's runner did not answer request \(number) within \(Int(waited.rounded())) s"
