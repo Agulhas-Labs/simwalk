@@ -4,10 +4,11 @@
 
 import Foundation
 import SimWalkDriver
+import SimWalkMCP
 
 /// The binary this process was launched from, identified by its bytes — which is how a walk finds the runner snapshot installed with it (SimWalk#16).
 ///
-/// **Hashed once, as the process starts, and never again.** A Claude Code session keeps `simwalk mcp` running for hours, and a deploy removes the file and copies a new one to the same path under it. Hashing the path at walk time would then name the *new* binary while the old code ran — pairing the old CLI with the new runner, the skew the snapshot exists to prevent. So the two verbs that build a runner, `mcp` and `walk`, ask for this as they start, and every later question gets that first answer.
+/// **Hashed once, as the process starts, and never again.** A Claude Code session keeps `simwalk mcp` running for hours, and a deploy removes the file and copies a new one to the same path under it. Hashing the path at walk time would then name the *new* binary while the old code ran — pairing the old CLI with the new runner, the skew the snapshot exists to prevent. So the two verbs that build a runner, `mcp` and `walk`, ask for this as they start, and every later question gets that first answer. `mcp` hands over to the replacement instead, between two requests, once that has a runner of its own (`BinaryHandover`).
 struct LaunchedBinary {
     /// This process's identity, taken the first time anything asks.
     static let launched = Identity(url: Bundle.main.executableURL?.resolvingSymlinksInPath())
@@ -38,9 +39,14 @@ extension LaunchedBinary {
     struct Identity: Equatable, Sendable {
         let url: URL?
         let hash: String?
+        /// Which file it was, so a replacement is noticed without hashing.
+        ///
+        /// Read before the hash: a file replaced in between is then hashed again, never missed.
+        let file: BinaryHandover.File?
 
         init(url: URL?) {
             self.url = url
+            file = url.flatMap(BinaryHandover.File.init(at:))
             hash = url.flatMap(RunnerProject.hash(ofExecutableAt:))
         }
     }

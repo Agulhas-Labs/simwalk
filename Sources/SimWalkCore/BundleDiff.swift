@@ -71,7 +71,7 @@ public struct BundleDiff: Codable, Equatable, Sendable {
         screens.reduce(0) { $0 + $1.flagCount }
     }
 
-    /// Every flag on every screen that the reference has too (`also in reference`): still printed, never counted, so a bundle against itself has none to count.
+    /// Every flag on every screen that the reference has too (`also in reference`): listed only on request, never counted, so a bundle against itself has none to count.
     public var inheritedFlagCount: Int {
         screens.reduce(0) { $0 + $1.inheritedFlagCount }
     }

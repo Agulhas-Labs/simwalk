@@ -231,7 +231,7 @@ public struct BundleScreenQuery {
         }
     }
 
-    /// The screen's own text-bearing elements — a label, or failing one a value (a switch's state with no label of its own) — in accessibility order, collapsed three ways:
+    /// The screen's own text-bearing elements — a label, or failing one a value (a switch's state with no label of its own), or failing both the placeholder an empty field shows — in accessibility order, collapsed three ways:
     ///
     /// - **An exact repeat** — the same label, value, type and frame twice — is one element. On the real captures this shape is a scroll bar's duplicate sibling, and it is the commoner of the two collapses.
     /// - **An element that restates an ancestor** — the same label *and* the same value, at a frame the ancestor's own encloses (a settings row and its title, a labelled cell and the text inside it) — is one element, and the line kept is the **more specific type's**: an interactive kind (``interactiveTypes``) over anything else, and anything over a bare `Other`, because the type is a fact a reader and `bundle audit` act on — a `Share` button is not an `Other` that happens to say "Share". A value differing between the two keeps both, since dropping either would drop a fact.
@@ -252,6 +252,7 @@ public struct BundleScreenQuery {
         struct Key: Hashable {
             let label: String?
             let value: String?
+            let placeholder: String?
             let type: String
             let x: Double
             let y: Double
@@ -261,6 +262,7 @@ public struct BundleScreenQuery {
             init(_ node: AXNode) {
                 label = BundleScreenQuery.nonEmpty(node.label)
                 value = BundleScreenQuery.nonEmpty(node.value)
+                placeholder = BundleScreenQuery.shownPlaceholder(node)
                 type = node.type
                 x = node.frame.x
                 y = node.frame.y
@@ -299,6 +301,10 @@ public struct BundleScreenQuery {
                 }
             } else if let value = nonEmpty(node.value),
                       !ancestors.contains(where: { nonEmpty($0.node.value) == value && (!onScreen || isOnScreen($0.node)) })
+            {
+                listed = list(node)
+            } else if nonEmpty(node.value) == nil, let placeholder = shownPlaceholder(node),
+                      !ancestors.contains(where: { shownPlaceholder($0.node) == placeholder && (!onScreen || isOnScreen($0.node)) })
             {
                 listed = list(node)
             }
@@ -360,19 +366,31 @@ public struct BundleScreenQuery {
             && inner.y + inner.height > outer.y
     }
 
-    /// Whether `--match`'s text is in the element's label or in its value — the two halves of the line a reader was shown.
+    /// Whether `--match`'s text is in the element's label, its value or its shown placeholder — the text of the line a reader was shown.
     private static func element(_ element: AXNode, contains text: String) -> Bool {
-        [element.label, element.value].contains { $0?.range(of: text, options: .caseInsensitive) != nil }
+        [element.label, element.value, shownPlaceholder(element)].contains { $0?.range(of: text, options: .caseInsensitive) != nil }
+    }
+
+    /// The placeholder that names an element on its line: an empty field's, which has no label and no value of its own (a value equal to the placeholder is not one).
+    ///
+    /// `nil` for any other element.
+    static func shownPlaceholder(_ element: AXNode) -> String? {
+        guard nonEmpty(element.label) == nil, let placeholder = nonEmpty(element.placeholder) else { return nil }
+        let value = nonEmpty(element.value)
+        return value == nil || value == placeholder ? placeholder : nil
     }
 
     /// One element's residue line: its label (or `(no label)`), its value when it carries one — a switch's state, a chart's summary — its type, and its frame.
+    ///
+    /// An empty field with no label is named `<placeholder> (placeholder)` instead.
     static func line(_ element: AXNode) -> String {
         line(element, typeNote: "")
     }
 
     private static func line(_ element: AXNode, typeNote: String) -> String {
         let label = nonEmpty(element.label) ?? "(no label)"
-        let text = nonEmpty(element.value).map { "\(label) = \($0)" } ?? label
+        let labelled = nonEmpty(element.value).map { "\(label) = \($0)" } ?? label
+        let text = shownPlaceholder(element).map { "\($0) (placeholder)" } ?? labelled
         return "\(text) · \(element.type)\(typeNote) · \(frameText(element.frame))"
     }
 

@@ -100,7 +100,7 @@ struct HookInstallTests {
         #expect(rule == source)
         #expect(rule.hasPrefix("---\npaths:"))
         #expect(answer.text.contains("mcp: registered simwalk"))
-        #expect(answer.text.contains("mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"))
+        #expect(answer.text.contains("mcp: a server already running from this path switches to this simwalk at its next call; one running from another path, or too old to switch, keeps its own until its agent session is restarted; the CLI uses this one at once"))
     }
 
     /// With `CLAUDE_CONFIG_DIR` set, the install writes the settings and the rule under it and the uninstall takes them back from there (SimWalk#157).
@@ -177,7 +177,7 @@ struct HookInstallTests {
         #expect(claude.adds.count == 1)
         #expect(claude.vectors.count == runsAfterFirst)
         #expect(second.text.contains("mcp: already registered"))
-        #expect(second.text.contains("mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"))
+        #expect(second.text.contains("mcp: a server already running from this path switches to this simwalk at its next call; one running from another path, or too old to switch, keeps its own until its agent session is restarted; the CLI uses this one at once"))
     }
 
     @Test

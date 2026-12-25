@@ -5,6 +5,7 @@
 import Fieldwork
 import Foundation
 @testable import SimWalkCLI
+import SimWalkCore
 import SimWalkTestSupport
 import Testing
 
@@ -86,6 +87,21 @@ struct AgentGuideTests {
         #expect(removed.lines.first?.hasPrefix("rule: removed ") == true)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
+
+    /// Every key a walkbook state takes is named where the shipped guide lists them, so a new key cannot be left out.
+    @Test
+    func theShippedGuideNamesEveryStateKey() throws {
+        let guide = try String(contentsOf: Self.shippedGuide, encoding: .utf8)
+        let paragraph = try #require(guide.components(separatedBy: "\n\n").first { $0.hasPrefix("A state's keys:") })
+
+        for key in Walkbook.CaptureState.keys {
+            #expect(paragraph.contains("`\(key)`"), "SimWalk.md does not name the state key \(key)")
+        }
+    }
+
+    private static let shippedGuide = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("SimWalk.md")
 
     /// The installed copy's path, deliberately in a directory of its own: `SimWalk.md` and `simwalk.md` are one file on a case-insensitive filesystem, so a source and a destination side by side would be the same file and every assertion here would be about nothing.
     private static func destination(in scratch: TemporaryDirectory) -> URL {

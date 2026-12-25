@@ -277,6 +277,10 @@ public extension Walkbook {
         case openURL(url: String)
         /// Navigate back one level.
         case back
+        /// The app's launch screen, written `{"launch":{}}`: the whole route of a screen that is captured as the app starts (SimWalk#314).
+        ///
+        /// It does nothing and lands, because every route is followed in an app just launched. `WalkbookLoader` refuses it beside any other step, and a live session, already past launch, refuses it too.
+        case launch
 
         /// How a step is written wherever a route is shown to a reader — an UNREACHABLE verdict's `routeTried` above all, which is only honest if the route it names is legible.
         public var description: String {
@@ -311,6 +315,8 @@ public extension Walkbook {
                 "openURL '\(url)'"
             case .back:
                 "back"
+            case .launch:
+                "launch screen"
             }
         }
 
@@ -566,6 +572,7 @@ public extension Walkbook.RouteStep {
         ("systemTap", ["label", "atLaunch", "owner"]),
         ("openURL", ["url"]),
         ("back", []),
+        ("launch", []),
     ]
 
     private static func keys(ofKind name: String) -> [String] {
@@ -674,6 +681,9 @@ public extension Walkbook.RouteStep {
         case "openURL":
             try StrictKeyDecoding.checkUnknownKeys(in: payload, allowing: Self.keys(ofKind: "openURL"), decoder: decoder)
             self = try .openURL(url: StrictKeyDecoding.required(String.self, forKey: AnyCodingKey("url"), in: payload, decoder: decoder, placeholder: ""))
+        case "launch":
+            try StrictKeyDecoding.checkUnknownKeys(in: payload, allowing: Self.keys(ofKind: "launch"), decoder: decoder)
+            self = .launch
         default:
             try StrictKeyDecoding.checkUnknownKeys(in: payload, allowing: Self.keys(ofKind: "back"), decoder: decoder)
             self = .back
@@ -728,7 +738,7 @@ public extension Walkbook.RouteStep {
             try payload.encodeIfPresent(owner, forKey: AnyCodingKey("owner"))
         case let .openURL(url):
             try payload.encode(url, forKey: AnyCodingKey("url"))
-        case .back:
+        case .back, .launch:
             break
         }
     }
@@ -747,10 +757,11 @@ public extension Walkbook.RouteStep {
         case .systemTap: "systemTap"
         case .openURL: "openURL"
         case .back: "back"
+        case .launch: "launch"
         }
     }
 
-    /// The `label` every step but `back` and `tapPoint` requires, read through `StrictKeyDecoding.required` so a missing one is listed and decoded past on the loader's path.
+    /// The `label` every step but `back`, `launch` and `tapPoint` requires, read through `StrictKeyDecoding.required` so a missing one is listed and decoded past on the loader's path.
     private static func label(in payload: KeyedDecodingContainer<AnyCodingKey>, decoder: Decoder) throws -> String {
         try StrictKeyDecoding.required(String.self, forKey: AnyCodingKey("label"), in: payload, decoder: decoder, placeholder: "")
     }

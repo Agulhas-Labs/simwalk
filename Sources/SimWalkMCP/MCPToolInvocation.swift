@@ -78,6 +78,7 @@ public struct MCPToolInvocation: Equatable, Sendable {
             let run = try Self.path("run", of: tool, in: arguments)
             target = run
             argumentVector = try Self.option("--crops", "crops", arguments["crops"], of: tool)
+                + Self.flag("--all", "all", arguments["all"], of: tool)
                 + Self.positional(Self.path("reference", of: tool, in: arguments), run)
             logName = tool.logName
         case .oracle:

@@ -69,6 +69,24 @@ struct PixelSignatureTests {
         #expect(!PixelSignature.isNeeded(for: labelled))
     }
 
+    /// A placeholder is a line but not text of the screen's own, so a game with one empty field is still told apart by its picture (SimWalk#318).
+    @Test
+    func aPlaceholderAloneDoesNotSpareTheSignature() {
+        let frame = AXNode.Frame(x: 0, y: 0, width: 390, height: 844)
+        func screen(_ children: AXNode...) -> AXNode {
+            AXNode(type: "Application", frame: frame, children: children)
+        }
+        let empty = AXNode(type: "TextField", frame: frame, placeholder: "Name")
+        let filled = AXNode(type: "TextField", frame: frame, value: "Ada", placeholder: "Name")
+        let readingItsPrompt = AXNode(type: "TextField", frame: frame, value: "Name", placeholder: "Name")
+        let labelled = AXNode(type: "StaticText", frame: frame, label: "Score")
+
+        #expect(PixelSignature.isNeeded(for: screen(empty)))
+        #expect(!PixelSignature.isNeeded(for: screen(filled)))
+        #expect(PixelSignature.isNeeded(for: screen(readingItsPrompt)))
+        #expect(!PixelSignature.isNeeded(for: screen(empty, labelled)))
+    }
+
     @Test
     func theScreenHashIsUnchangedWithoutPixelsAndMovesWithThemOnATextlessTree() throws {
         let tree = AXNode(type: "Application", frame: AXNode.Frame(x: 0, y: 0, width: 390, height: 844))

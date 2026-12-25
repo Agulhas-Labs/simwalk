@@ -5,7 +5,7 @@
 import Foundation
 import SimWalkCore
 
-/// Why `session step` refused its step before sending anything: the JSON is not a route step, or a step `validate` would refuse.
+/// Why `session step` refused its step before sending anything: the JSON is not a route step, it is `launch`, or it is a step `validate` would refuse.
 ///
 /// Both are the caller's own argument, so they log as `input-refused` rather than as the runner failing (SimWalk#293). A bare `ValidationError` carries no kind, and `session step`'s fallback is `runner-failed`.
 struct SessionStepRefusal: Error, CustomStringConvertible, UsageFailureClassifiable {
@@ -20,6 +20,11 @@ struct SessionStepRefusal: Error, CustomStringConvertible, UsageFailureClassifia
     /// The step decoded but the loader's checks refuse it.
     init(refused step: String, because problem: String) {
         description = "'\(step)' would be refused by validate, so nothing was sent: \(problem)"
+    }
+
+    /// `launch` names the screen a walk captures as the app starts, which a session has already left (SimWalk#314).
+    init(pastLaunch step: String) {
+        description = "'\(step)' is not a session step: a session is already past launch, so nothing was sent"
     }
 
     var usageFailureKind: UsageFailureKind {

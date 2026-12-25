@@ -24,6 +24,8 @@ import SimWalkCore
 ///
 /// **`defaultFailureKind` is what a call site falls back to when the thrown error has no opinion of its own** (``UsageFailureKind/of(_:)`` returns `nil`) — a raw Foundation error from one of this command's own file writes, say, rather than a type this codebase has classified. It never overrides an error that has one. **Every command states its own, and there is no default to forget**: `install-hook` and `uninstall-hook` pass `.setupFailed`, since an unmapped failure there is Claude Code's own configuration or this tool's registration files, never a caller's argument; `walk` passes `.runnerFailed`, for the same reason one level down; `validate`, `bundle inspect` and `bundle audit` pass `.toolError`, because every failure of their argument is already a classified type (`WalkbookLoadError`, `CaptureBundleError` — a tree the runner wrote that does not decode included, which is `runner-failed` on its own account) and what is left is their own code. An optional parameter defaulting to `nil` let three verbs record no kind at all, which `simwalk usage` reads as `unclassified`.
 ///
+/// **`residueOnly` is an answer for a script** (`lease acquire --quiet`): stdout gets the residue and nothing else, and a verdict that carries a qualification goes to stderr, so the warning is not lost and the exit code it sets is explained.
+///
 /// **`step` is a live session step's route step, as sent (SimWalk#253).** Given, it is logged beside the call, and so is the answer's verdict line, which is how a step whose answer was lost to a pipe can be reconstructed. Every other command passes none and logs what it always did.
 struct TimedCall {
     static func run(
@@ -38,6 +40,7 @@ struct TimedCall {
         refusalClosing closing: String? = nil,
         junit: JUnitOutput? = nil,
         step: String? = nil,
+        residueOnly: Bool = false,
         body: () throws -> Answer
     ) throws {
         let started = ContinuousClock.now
@@ -61,7 +64,10 @@ struct TimedCall {
         if let junit {
             answer = junit.finish(answer)
         }
-        emit(answer.text)
+        emit(residueOnly ? answer.residue.joined(separator: "\n") : answer.text)
+        if residueOnly, answer.verdict.isQualified {
+            emitError(answer.verdict.line)
+        }
         record(log, of: call, err: nil, saving: answer.saving, step: step, verdict: step == nil ? nil : answer.verdict.line.components(separatedBy: "\n").first, slim: answer.slim)
         // Thrown after the answer is printed and logged, so the report a human reads is unchanged and only
         // the exit code differs. A walk that refused a screen is not a failed *call* — the bundle is

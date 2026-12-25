@@ -276,6 +276,62 @@ struct BundleScreenTextTests {
         #expect(answer.text.contains("2 text elements on screen"))
     }
 
+    /// An empty field with no label is named by its placeholder, whether it reads as no value or as the placeholder itself (SimWalk#318); a labelled or filled one renders as it did.
+    @Test
+    func anemptyFieldIsListedByItsPlaceholder() throws {
+        let answer = try Self.answer(for: [
+            Self.field(y: 100, placeholder: "What needs doing"),
+            Self.field(y: 200, value: "Email address", placeholder: "Email address"),
+            Self.field(y: 300, label: "Title", placeholder: "Add a title"),
+            Self.field(y: 400, value: "Morning walk", placeholder: "Add a note"),
+        ])
+
+        #expect(answer.text.contains("What needs doing (placeholder) · TextField · 22,100 358×44"))
+        #expect(answer.text.contains("Email address (placeholder) · TextField"))
+        #expect(!answer.text.contains("= Email address"))
+        #expect(answer.text.contains("Title · TextField"))
+        #expect(!answer.text.contains("Add a title"))
+        #expect(answer.text.contains("(no label) = Morning walk · TextField"))
+        #expect(!answer.text.contains("Add a note"))
+        #expect(answer.text.contains("4 text elements on screen"))
+    }
+
+    /// `--match` finds an empty field by the placeholder on its line, and by no placeholder that is not shown.
+    @Test
+    func amatchFindsAnEmptyFieldByItsShownPlaceholder() throws {
+        let fields = [
+            Self.field(y: 100, placeholder: "What needs doing"),
+            Self.field(y: 200, value: "Morning walk", placeholder: "Needs a note"),
+        ]
+
+        let answer = try Self.answer(for: fields, match: "needs")
+
+        #expect(answer.text.contains("What needs doing (placeholder) · TextField"))
+        #expect(!answer.text.contains("Morning walk"))
+        #expect(answer.text.contains("1 of 2 on-screen elements match 'needs'"))
+    }
+
+    /// A step that fills an empty field takes its placeholder line away and adds the filled one, and a field replaced in place by another is not read as a pulse.
+    @Test
+    func adeltaReportsAFilledFieldAndAReplacedPlaceholder() {
+        func tree(_ field: AXNode) -> AXNode {
+            AXNode(type: "Application", frame: ScreenTreeFixture.screenFrame, children: [field])
+        }
+        let empty = tree(Self.field(y: 100, placeholder: "What needs doing"))
+
+        let filled = ScreenDelta(from: empty, to: tree(Self.field(y: 100, value: "Milk", placeholder: "What needs doing")))
+        let replaced = ScreenDelta(from: empty, to: tree(Self.field(y: 100, placeholder: "Search")))
+
+        #expect(filled.residue.contains("- What needs doing (placeholder) · TextField · 22,100 358×44"))
+        #expect(filled.residue.contains("+ (no label) = Milk · TextField · 22,100 358×44"))
+        #expect(replaced.residue.contains("- What needs doing (placeholder) · TextField · 22,100 358×44"))
+        #expect(replaced.residue.contains("+ Search (placeholder) · TextField · 22,100 358×44"))
+    }
+
+    private static func field(y: Double, label: String? = nil, value: String? = nil, placeholder: String) -> AXNode {
+        AXNode(type: "TextField", frame: AXNode.Frame(x: 22, y: y, width: 358, height: 44), label: label, value: value, placeholder: placeholder)
+    }
+
     /// An on-screen unlabelled value is dropped only for an ancestor *on screen* carrying it: when the only one is wholly off screen, its line is off screen too, and dropping the value would leave nothing on screen to say what the screenshot shows.
     @Test
     func anonScreenValueIsKeptWhenOnlyAnOffScreenAncestorCarriesIt() throws {

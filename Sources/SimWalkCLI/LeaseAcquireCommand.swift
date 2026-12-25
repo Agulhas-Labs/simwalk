@@ -8,13 +8,13 @@ import Foundation
 import SimWalkCore
 import SimWalkDriver
 
-/// `simwalk lease acquire [--device <udid|name>] [--clone-from <udid>] [--physical <udid>] [--family iphone|ipad] [--ttl 30m]` — takes a device for the caller alone and prints its UDID and the lease's token, one line each.
+/// `simwalk lease acquire [--device <udid|name>] [--clone-from <udid>] [--physical <udid>] [--family iphone|ipad] [--ttl 30m] [--quiet]` — takes a device for the caller alone and prints its UDID and the lease's token, one line each and the token last.
 ///
 /// The lease lives as long as the session asking (``HolderProcess/sessionHolder()``) or `--ttl`, whichever ends first; the token is printed here and nowhere else.
 struct LeaseAcquireCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "acquire",
-        abstract: "Lease a simulator: prints `udid: <UDID>` and `token: <token>`, one line each."
+        abstract: "Lease a simulator: ends with `udid: <UDID>` and `token: <token>`, one line each."
     )
 
     @Option(name: .long, help: "Simulator name or UDID. Defaults to an unleased device on the newest iOS runtime, a shut-down one first, an iPhone before an iPad.")
@@ -34,6 +34,9 @@ struct LeaseAcquireCommand: ParsableCommand {
 
     @Option(name: .long, help: "The process the lease lives as long as. Defaults to the nearest ancestor that is not a shell — the session asking.")
     var holderPid: Int32?
+
+    @Flag(name: .long, help: "Print two lines only, the bare UDID and then the bare token; a warning goes to stderr.")
+    var quiet = false
 
     func validate() throws {
         if device != nil, cloneFrom != nil {
@@ -65,39 +68,45 @@ struct LeaseAcquireCommand: ParsableCommand {
 
     /// The same run with its three effects and the answer injectable.
     func run(log: UsageLog, emit: (String) -> Void, emitError: (String) -> Void, isStdoutPiped: () -> Bool = { false }, body: () throws -> Answer) throws {
-        try TimedCall.run(tool: "lease acquire", target: physical ?? cloneFrom ?? device, log: log, emit: emit, emitError: emitError, defaultFailureKind: .runnerFailed, isStdoutPiped: isStdoutPiped, body: body)
+        try TimedCall.run(tool: "lease acquire", target: physical ?? cloneFrom ?? device, log: log, emit: emit, emitError: emitError, defaultFailureKind: .runnerFailed, isStdoutPiped: isStdoutPiped, residueOnly: quiet, body: body)
     }
 
     /// `holderWarning` qualifies the answer when the holder chosen may not outlive this command (``HolderProcess/unverifiedHolderWarning(holder:parent:name:)``), with ``holderPIDHint`` after it.
-    func answer(leasing: DeviceLeasing, holderPID: Int32, now: Date, holderWarning: String? = nil) throws -> Answer {
+    ///
+    /// `sessionHolder` is the caller's session, which a refusal says holds the device when it does.
+    func answer(leasing: DeviceLeasing, holderPID: Int32, now: Date, holderWarning: String? = nil, sessionHolder: Int32 = HolderProcess.sessionHolder()) throws -> Answer {
         let holderWarning = holderWarning.map { $0 + Self.holderPIDHint }
         let ttlSeconds = Self.seconds(ttl) ?? 0
         if let physical {
-            let grant = try leasing.acquirePhysical(udid: physical, ttl: ttlSeconds, holderPID: holderPID, now: now)
+            let grant = try LeaseError.explaining(toSession: sessionHolder) { try leasing.acquirePhysical(udid: physical, ttl: ttlSeconds, holderPID: holderPID, now: now) }
             let summary = "leased \(grant.device.name) (\(grant.device.marketingName), iOS \(grant.device.osVersion)), a physical device — releasing it deletes nothing"
             return Answer(
                 header: "leases: \(leasing.store.directory.path.tildedPath)",
                 verdict: holderWarning.map { .reporting(qualifications: [$0], detail: summary) } ?? .unqualified(summary),
-                residue: [
-                    "udid: \(physical)",
-                    "token: \(grant.lease.token)",
-                    "until \(LeaseError.time(grant.lease.expiresAt)), or until pid \(holderPID) exits — walk it with `simwalk device walk --lease <token>`, release it with `simwalk lease release <token>`",
-                ]
+                residue: residue(udid: physical, lease: grant.lease, walkedWith: "`simwalk device walk --lease <token>`")
             )
         }
-        let grant = try leasing.acquire(device: device, cloneFrom: cloneFrom, family: family, ttl: ttlSeconds, holderPID: holderPID, now: now)
+        let grant = try LeaseError.explaining(toSession: sessionHolder) {
+            try leasing.acquire(device: device, cloneFrom: cloneFrom, family: family, ttl: ttlSeconds, holderPID: holderPID, now: now)
+        }
         let made = grant.lease.clonedFrom.map { ", cloned from \($0) — releasing it deletes the clone" } ?? ""
         let summary = "leased \(grant.simulator.name) (iOS \(grant.simulator.osVersion))\(made)"
         let verdict: AnswerVerdict = holderWarning.map { .reporting(qualifications: [$0], detail: summary) } ?? .unqualified(summary)
         return Answer(
             header: "leases: \(leasing.store.directory.path.tildedPath)",
             verdict: verdict,
-            residue: [
-                "udid: \(grant.simulator.udid)",
-                "token: \(grant.lease.token)",
-                "until \(LeaseError.time(grant.lease.expiresAt)), or until pid \(holderPID) exits — walk it with --lease <token>, release it with `simwalk lease release <token>`",
-            ]
+            residue: residue(udid: grant.simulator.udid, lease: grant.lease, walkedWith: "--lease <token>")
         )
+    }
+
+    /// The lines under the verdict, the token last so that `| tail -1` takes it; bare, and the UDID and token alone, with `--quiet`.
+    private func residue(udid: String, lease: DeviceLease, walkedWith walk: String) -> [String] {
+        guard !quiet else { return [udid, lease.token] }
+        return [
+            "until \(LeaseError.time(lease.expiresAt)), or until pid \(lease.holderPID) exits — walk it with \(walk), release it with `simwalk lease release <token>`",
+            "udid: \(udid)",
+            "token: \(lease.token)",
+        ]
     }
 
     /// `90s`, `30m`, `2h` as seconds; `nil` for anything else, zero included.

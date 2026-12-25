@@ -34,6 +34,11 @@ Docs/Reference.md ("Notes for writing walkbooks"), installed beside the binary a
 whose container carries an accessibility identifier**, or a route that left the app still records
 `captured`. No identifier: omit `expect`; never copy the title.
 
+A state's keys: `theme` (`light`/`dark`, required), `dynamicTypeSize` (content size category name), `locale`,
+`layoutDirection` (`ltr`/`rtl`), `orientation` (`portrait`/`landscape`), `location` (`{latitude, longitude}`),
+`resetPermissions` (protected resource names), `arguments` (launch arguments), `environment` (variables). Rotation is
+a state (`"orientation": "landscape"`), not a route step.
+
 ## Walking
 
 **A walk takes minutes and nothing comes back until it finishes**: that is the tool working, not a stall.
@@ -57,10 +62,12 @@ the walk booted it. A device found booted and taken by name or as the default is
 refusals stand, the verdict is qualified, and the answer and the manifest's `appearanceSettle` carry the
 settle to run. A settle reboots the device: anything attached (another session, a `log stream`, a debugger)
 is cut off. **Beside other sessions, take a lease:**
-`simwalk lease acquire [--clone-from <udid> | --physical <udid>] [--holder-pid <pid>]` hands back a device and a token, then
+`simwalk lease acquire [--clone-from <udid> | --physical <udid>] [--holder-pid <pid>]` hands back a device and, last, its token (`--quiet`: the bare UDID and token only), then
 `walk --lease <token>` (`lease list|renew|release`, `--help`). The lease lasts as long as your agent's own
 process (not the shell that ran the acquire) or `--ttl` (30m), whichever ends first, so acquire and walk may be separate calls;
-`lease list` names that process, which for Claude Code is its version number (`pid 61881 (2.1.311)`).
+`lease list` names that process, which for Claude Code is its version number (`pid 61881 (2.1.311)`),
+and marks your session's own `this session`. Lost the token? `lease release --device <udid>` ends a lease your session took; another agent of
+the session may be using that device, so release only your own.
 
 **In a repo with walkbooks (in `Walkbooks/` or `Docs/Walkbooks/`), driving the simulator by hand** (`simctl io … screenshot`, `simctl ui … appearance`, a third-party simulator CLI's `tap`)
 **is refused once per 30 minutes, never on a context's first such call** (that goes through, and so does its

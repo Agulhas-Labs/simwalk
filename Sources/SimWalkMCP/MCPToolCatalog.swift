@@ -77,9 +77,9 @@ struct MCPToolCatalog {
         ]
     }
 
-    /// The `session` tool's `step`: each kind and its keys, from `Walkbook.RouteStep.kinds`.
+    /// The `session` tool's `step`: each kind and its keys, from `Walkbook.RouteStep.kinds`, less `launch`, which a session refuses.
     static var sessionStepDescription: String {
-        let kinds = Walkbook.RouteStep.kinds.map { "\($0.name){\($0.keys.joined(separator: ","))}" }
+        let kinds = Walkbook.RouteStep.kinds.filter { $0.name != "launch" }.map { "\($0.name){\($0.keys.joined(separator: ","))}" }
         return "One key names the kind: \(kinds.joined(separator: ", "))."
     }
 
@@ -166,13 +166,14 @@ struct MCPToolCatalog {
             ],
             [
                 "name": SimWalkTool.diff.rawValue,
-                "description": "Call this instead of opening two walks' screenshots side by side: it compares a run bundle against a reference by form, never value: sections on one side only, reordered, moved or resized; layout shifts on one side only; Apple audit issues only the run has. It says which screens it could not compare. Each flag names a screenshot crop; pass 'crops' to write PNGs and open only those.",
+                "description": "Call this instead of opening two walks' screenshots side by side: it compares a run bundle with a reference by form, never value: sections on one side only, reordered, moved or resized; layout shifts on one side only; Apple audit issues only the run has. It names screens not compared. Each flag names a screenshot crop; 'crops' writes PNGs, so open only those.",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
-                        "reference": ["type": "string", "description": "Path to the reference capture bundle."],
-                        "run": ["type": "string", "description": "Path to the capture bundle compared against the reference."],
-                        "crops": ["type": "string", "description": "A new or empty directory for one PNG per flag crop. Omit to get the flags without files."],
+                        "reference": ["type": "string", "description": "Path to the reference bundle."],
+                        "run": ["type": "string", "description": "Path to the bundle compared against it."],
+                        "crops": ["type": "string", "description": "New or empty directory for a PNG per flag crop; omit for no files."],
+                        "all": ["type": "boolean", "description": "List flags also in the reference."],
                     ],
                     "required": ["reference", "run"],
                 ],

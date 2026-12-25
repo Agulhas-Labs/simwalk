@@ -47,6 +47,15 @@ struct LeaseErrorMappingTests {
         #expect(line == "U is leased by pid 7 until \(LeaseError.time(expiry)) — take a device of your own (`simwalk lease acquire`), or pass that lease's token with --lease; nothing on the device was touched")
     }
 
+    @Test("A lease the caller's own session holds adds who may be using it and how to end it; another's reads as it did")
+    func heldByThisSessionDescription() {
+        let held = LeaseError.held(udid: "U", holderPID: 7, expiresAt: expiry)
+        let own = #expect(throws: LeaseError.self) { try LeaseError.explaining(toSession: 7) { throw held } }
+
+        #expect(own?.description == held.description + ". This session holds that lease, and another agent of the session may be using the device; if the lease is your own, `simwalk session end <id>` ends a live session that holds it (`simwalk session list` shows them), and `simwalk lease release --device U` ends it otherwise")
+        #expect(throws: held) { try LeaseError.explaining(toSession: 8) { throw held } }
+    }
+
     @Test("A token that holds nothing points at the list")
     func noSuchLeaseDescription() {
         #expect(LeaseError.noSuchLease.description == "no lease carries that token — it was released, or reclaimed after it expired; `simwalk lease list` shows what is held")

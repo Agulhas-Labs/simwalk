@@ -85,10 +85,15 @@ public struct RunnerProject {
 
     /// Throws `RunnerProjectError.staleProcess` when the file at `executable` now holds other bytes than this process launched with (SimWalk#306).
     ///
-    /// A long-lived MCP server keeps the binary its agent session started with, so an install after that cannot help it. Only the refusal path calls this, so the re-hash never costs a walk anything; a file that is gone or unreadable, or that still matches, leaves the caller's own refusal to stand.
+    /// An MCP server hands over to the new binary between requests once that has its runner, so this is what a request gets when it has none, or when the hand-over failed. Only the refusal path calls this, so the re-hash never costs a walk anything; a file that is gone or unreadable, or that still matches, leaves the caller's own refusal to stand.
     static func refuseIfStale(launchedHash: String, executable: URL?, hashNow: (URL) -> String?) throws {
         guard let executable, let now = hashNow(executable), now != launchedHash else { return }
         throw RunnerProjectError.staleProcess(launchedHash: launchedHash, path: executable.path, currentHash: now)
+    }
+
+    /// Whether the binary whose SHA-256 is `binaryHash`, at `executable`, has its own runner: paired with it by an install, or shipped beside it.
+    public static func hasRunner(forBinary binaryHash: String, executable: URL, store: RunnerStore = .standard()) -> Bool {
+        store.binding(forBinary: binaryHash) != nil || (try? ShippedRunner.find(besideExecutable: executable, binaryHash: binaryHash)) != nil
     }
 
     /// The environment variable that overrides every other route.

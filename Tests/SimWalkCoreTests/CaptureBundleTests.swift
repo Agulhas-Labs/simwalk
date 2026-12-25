@@ -344,12 +344,12 @@ struct CaptureBundleTests {
         #expect(supported == formatSixReader)
     }
 
-    /// Format 11 is the `drag` route step (SimWalk#148), after format 10's state `orientation` (SimWalk#199) and format 9's route steps `longPress`, `swipe` and `type`'s `replace` (SimWalk#198): this build reads 11 and every format before it, and refuses 12 by name.
+    /// Format 12 is the `launch` route step (SimWalk#314), after format 11's `drag` (SimWalk#148), format 10's state `orientation` (SimWalk#199) and format 9's route steps `longPress`, `swipe` and `type`'s `replace` (SimWalk#198): this build reads 12 and every format before it, and refuses 13 by name.
     @Test
-    func formatElevenIsTheCurrentFormatAndTwelveIsNotReadable() {
-        #expect(CaptureManifest.currentFormatVersion == 11)
-        #expect(CaptureManifest.readableFormatVersions == [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
-        #expect(!CaptureManifest.readableFormatVersions.contains(12))
+    func formatTwelveIsTheCurrentFormatAndThirteenIsNotReadable() {
+        #expect(CaptureManifest.currentFormatVersion == 12)
+        #expect(CaptureManifest.readableFormatVersions == [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+        #expect(!CaptureManifest.readableFormatVersions.contains(13))
     }
 
     /// Format 8 is a state's own launch arguments and environment (SimWalk#44): a format-7 reader decodes a state strictly and would meet `arguments` as an unknown key, so it refuses by version instead — and this build reads the state back exactly as it was written.

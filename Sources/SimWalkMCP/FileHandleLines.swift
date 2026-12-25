@@ -15,14 +15,21 @@ struct FileHandleLines {
 
     private let continuation: AsyncStream<String>.Continuation
 
+    /// `beforeReading` is called each time the handle becomes readable, **before a byte is taken from it**, on the reader's own queue, with whether the last read ended on a line's end — so what it does next can leave the waiting bytes in the pipe for another reader.
+    ///
     /// `hearing` sees each line as it is read, before it is queued for the consumer — on the reader's own queue, so a consumer busy with a long request does not hold it up.
-    init(reading handle: FileHandle, hearing: @escaping @Sendable (String) -> Void = { _ in }) {
+    init(
+        reading handle: FileHandle,
+        beforeReading: @escaping @Sendable (_ isBetweenLines: Bool) -> Void = { _ in },
+        hearing: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         let (stream, continuation) = AsyncStream<String>.makeStream()
         lines = stream
         self.continuation = continuation
 
         let accumulator = Accumulator()
         handle.readabilityHandler = { readHandle in
+            beforeReading(accumulator.isEmpty)
             let chunk = readHandle.availableData
             if chunk.isEmpty {
                 if let remainder = accumulator.drainRemainder() {
@@ -55,6 +62,11 @@ extension FileHandleLines {
     /// A JSON-RPC request can arrive split across reads, or several can arrive in one — so the split has to be over an accumulated buffer rather than over each chunk, or a request would be parsed as two halves that are each not JSON.
     final class Accumulator: @unchecked Sendable {
         private var buffer = Data()
+
+        /// Whether no part of an unterminated line is held.
+        var isEmpty: Bool {
+            buffer.isEmpty
+        }
 
         /// Appends a chunk and returns every complete line it closed.
         func append(_ chunk: Data) -> [String] {

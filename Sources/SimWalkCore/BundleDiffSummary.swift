@@ -14,19 +14,21 @@ public struct BundleDiffSummary {
     private let reference: CaptureBundle
     private let run: CaptureBundle
     private let crops: BundleDiffCrops?
+    private let listingInherited: Bool
 
-    public init(_ diff: BundleDiff, reference: CaptureBundle, run: CaptureBundle, crops: BundleDiffCrops? = nil) {
+    public init(_ diff: BundleDiff, reference: CaptureBundle, run: CaptureBundle, crops: BundleDiffCrops? = nil, listingInherited: Bool = false) {
         self.diff = diff
         self.reference = reference
         self.run = run
         self.crops = crops
+        self.listingInherited = listingInherited
     }
 
     public func answer() -> Answer {
         Answer(
             header: (identityLines + BundleDiffRendering.cropsLines(crops)).joined(separator: "\n"),
             verdict: AnswerVerdict.reporting(qualifications: qualifications, detail: BundleDiffRendering.comparedTally(diff) + BundleDiffRendering.inheritedClause(diff)),
-            residue: BundleDiffRendering.unpairedLines(diff) + diff.screens.flatMap { BundleDiffRendering.screenLines($0, crops: crops) } + BundleDiffRendering.appleBundleLine(diff) + BundleDiffRendering.cleanLine(diff),
+            residue: BundleDiffRendering.unpairedLines(diff) + diff.screens.flatMap { BundleDiffRendering.screenLines($0, crops: crops, listingInherited: listingInherited) } + BundleDiffRendering.inheritedLines(diff, listingInherited: listingInherited) + BundleDiffRendering.appleBundleLine(diff) + BundleDiffRendering.cleanLine(diff),
             weighing: weighing
         )
     }

@@ -111,12 +111,13 @@ public struct ScreenDelta: Codable, Equatable, Sendable {
         }
     }
 
-    /// The appeared and disappeared elements as lines, less each pair that is one element read a pulse apart: the same label, value and type at frames steady with each other.
+    /// The appeared and disappeared elements as lines, less each pair that is one element read a pulse apart: the same label, value, shown placeholder and type at frames steady with each other.
     private static func withoutPulses(appeared: [AXNode], disappeared: [AXNode]) -> (appeared: [String], disappeared: [String]) {
         var appeared = appeared
         let disappeared = disappeared.filter { gone in
             let pulse = appeared.firstIndex {
-                $0.label == gone.label && $0.value == gone.value && $0.type == gone.type && gone.frame.isSteady(with: $0.frame)
+                $0.label == gone.label && $0.value == gone.value && $0.type == gone.type
+                    && BundleScreenQuery.shownPlaceholder($0) == BundleScreenQuery.shownPlaceholder(gone) && gone.frame.isSteady(with: $0.frame)
             }
             guard let pulse else { return true }
             appeared.remove(at: pulse)

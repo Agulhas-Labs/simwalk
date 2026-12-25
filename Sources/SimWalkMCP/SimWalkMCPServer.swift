@@ -22,8 +22,9 @@ public actor SimWalkMCPServer {
     private var reader: FileHandleLines?
     /// The call being answered, which a client's cancel reaches from the reader's queue while this actor is busy answering it.
     private let inFlight = InFlightRequest()
-    /// The client's name from `initialize` (or `SIMWALK_MCP_CLIENT`), which decides the mode.
-    private var clientName: String?
+    /// What is heard and not finished, and the client's name from `initialize`: what a hand-over to a newer binary asks before the next read.
+    private let activity = ServerActivity()
+    private let handover: BinaryHandover?
     private let clientOverride: String?
     private let guidePaths: MCPGuidePaths
     let budget: MCPCallBudget
@@ -36,6 +37,8 @@ public actor SimWalkMCPServer {
     private var calls: [Task<Void, Never>] = []
 
     /// `session` is whose Claude Code session this server was started for, read from the environment by the face that starts it — a parameter here so a test can assert the log line without setting one.
+    ///
+    /// `handover` replaces this process with a newer binary installed at its path; without one the server runs what it was launched with to its end.
     public init(
         input: FileHandle,
         output: FileHandle,
@@ -45,13 +48,15 @@ public actor SimWalkMCPServer {
         answering: @escaping AnswerProvider,
         environment: [String: String] = [:],
         guidePaths: MCPGuidePaths = MCPGuidePaths(),
+        handover: BinaryHandover? = nil,
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
         self.guidePaths = guidePaths
+        self.handover = handover
         self.clock = clock
         self.sleep = sleep
-        clientOverride = environment["SIMWALK_MCP_CLIENT"]
+        clientOverride = environment[MCPClientMode.environmentKey]
         budget = MCPCallBudget(environment: environment)
         self.input = input
         self.output = output
@@ -69,9 +74,17 @@ public actor SimWalkMCPServer {
         if let warning = budget.warning {
             log(warning)
         }
-        let reader = FileHandleLines(reading: input) { [inFlight] line in inFlight.hear(line) }
+        let reader = FileHandleLines(reading: input) { [activity, handover] isBetweenLines in
+            // Only this queue takes on work from idle, so an idle server stays idle for as long as this runs.
+            guard isBetweenLines, activity.isIdle else { return }
+            handover?.attempt(client: activity.clientName)
+        } hearing: { [activity, inFlight] line in
+            activity.begin()
+            inFlight.hear(line)
+        }
         self.reader = reader
         for await line in reader.lines {
+            defer { activity.end() }
             let trimmed = line.trimmed
             guard !trimmed.isEmpty else { continue }
             handle(line: trimmed)
@@ -125,7 +138,7 @@ private extension SimWalkMCPServer {
             guard let id else { return }
             let params = message["params"] as? [String: Any]
             let requested = params?["protocolVersion"] as? String ?? Self.protocolVersion
-            clientName = (params?["clientInfo"] as? [String: Any])?["name"] as? String
+            activity.clientName = (params?["clientInfo"] as? [String: Any])?["name"] as? String
             var result: [String: Any] = [
                 "protocolVersion": requested,
                 "capabilities": ["tools": [String: Any]()],
@@ -151,7 +164,11 @@ private extension SimWalkMCPServer {
                 return
             }
             // A bounded client: each call on a task of its own, so a walk waiting out its budget leaves the actor free.
-            calls.append(Task { await self.answerBounded(id: id, params: params) })
+            activity.begin()
+            calls.append(Task {
+                await self.answerBounded(id: id, params: params)
+                activity.end()
+            })
         default:
             if let id {
                 emit(errorID: id, code: -32601, message: "method not found: \(method)")
@@ -263,7 +280,9 @@ private extension SimWalkMCPServer {
     func start(_ walk: BoundedWalk, _ invocation: MCPToolInvocation, cancellation: Cancellation, since started: ContinuousClock.Instant) {
         let answering = answering
         let target = invocation.target.isEmpty ? nil : invocation.target
+        activity.begin()
         let thread = Thread { [self] in
+            defer { activity.end() }
             do {
                 let answer = try answering(invocation.tool, invocation.argumentVector, cancellation) { walk.started(stem: $0, progress: $1) }
                 record(tool: invocation.logName, target: target, since: started, err: nil, saving: answer.saving, slim: answer.slim)
@@ -372,7 +391,7 @@ private extension SimWalkMCPServer {
 
     /// The mode for this client: `SIMWALK_MCP_CLIENT`, when set, replaces the name `initialize` recorded.
     var mode: MCPClientMode {
-        MCPClientMode(clientName: clientOverride ?? clientName)
+        MCPClientMode(clientName: clientOverride ?? activity.clientName)
     }
 
     /// The protocol revision answered when a client names none.

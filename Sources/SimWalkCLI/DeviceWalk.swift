@@ -34,8 +34,8 @@ struct DeviceWalk {
     ///
     /// **Every exit after the first appearance read reads the appearance back** and hands it back if it differs, so a walk that dies mid-way (a dark state, a runner failure) does not leave the user's phone in Dark Mode unsaid. A runner failure does not discard a bundle the runner finalised: it is kept if it is this walk's, and the answer is qualified by the failure.
     ///
-    /// **The phone's lease comes before any `devicectl` call**, reads included, so a phone leased by someone else is refused naming the holder with nothing run on it. A `--lease` walk renews the lease and leaves it to its holder; a `--udid` walk takes its own (holder: this process, 30 minutes) and releases it on every exit. **Either way the walk also takes a `WalkClaim` on the phone** (SimWalk#128), whatever lease it runs under, so a `session end` under the same lease sees the walk; it is released on every exit.
-    func answer(shell: Shell, builds: RunnerBuilds, resolveRunner: (() throws -> RunnerSource)?, leases: LeaseStore, holderPID: Int32, now: Date = Date(), telemetry: WalkTelemetry? = nil) throws -> Answer {
+    /// **The phone's lease comes before any `devicectl` call**, reads included, so a phone leased by someone else is refused naming the holder with nothing run on it (and saying so when that is `sessionHolder`, the caller's session). A `--lease` walk renews the lease and leaves it to its holder; a `--udid` walk takes its own (holder: this process, 30 minutes) and releases it on every exit. **Either way the walk also takes a `WalkClaim` on the phone** (SimWalk#128), whatever lease it runs under, so a `session end` under the same lease sees the walk; it is released on every exit.
+    func answer(shell: Shell, builds: RunnerBuilds, resolveRunner: (() throws -> RunnerSource)?, leases: LeaseStore, holderPID: Int32, now: Date = Date(), telemetry: WalkTelemetry? = nil, sessionHolder: Int32 = HolderProcess.sessionHolder()) throws -> Answer {
         // Named absolute and standardized in a refusal, not as typed: the reader may not be where the walk was run from.
         let walkbookURL = URL(fileURLWithPath: walkbook).standardizedFileURL
         let data: Data
@@ -70,7 +70,7 @@ struct DeviceWalk {
             held = try WalkLease.presentedPhysical(token: lease, store: leases)
             try held.requireRenewed(now: now)
         } else {
-            held = try WalkLease.takePhysical(udid: requestedUDID ?? "", store: leases, holderPID: holderPID, now: now)
+            held = try LeaseError.explaining(toSession: sessionHolder) { try WalkLease.takePhysical(udid: requestedUDID ?? "", store: leases, holderPID: holderPID, now: now) }
         }
         defer { held.release() }
         let udid = held.udid

@@ -12,6 +12,11 @@ public enum MCPClientMode: Sendable, Equatable {
         "claude-code"
     }
 
+    /// The variable that replaces the name `initialize` recorded: for tests, and how a server handing over to a newer binary passes the name on (``BinaryHandover``).
+    static var environmentKey: String {
+        "SIMWALK_MCP_CLIENT"
+    }
+
     /// A client that sends no `clientInfo` is bounded.
     init(clientName: String?) {
         self = clientName == Self.blockingClientName ? .blocking : .bounded

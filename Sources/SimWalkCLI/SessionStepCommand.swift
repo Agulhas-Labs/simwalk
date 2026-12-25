@@ -57,6 +57,9 @@ struct SessionStepCommand: ParsableCommand {
         } catch {
             throw SessionStepRefusal(undecodable: step, because: error)
         }
+        if routeStep == .launch {
+            throw SessionStepRefusal(pastLaunch: step)
+        }
         if let problem = WalkbookLoader.refusals(inSessionStep: routeStep).first {
             throw SessionStepRefusal(refused: step, because: problem)
         }

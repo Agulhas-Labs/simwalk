@@ -159,7 +159,7 @@ Device leases add, in `Sources/SimWalkDriver/`,
 `DeviceLease.swift` (one lease: token, holder pid, expiry, whether it created its device),
 `LeaseStore.swift` (the files under `~/.simwalk/leases`: an `O_EXCL` create, every removal under a `flock`
 on `.lock`), `DeviceLeasing.swift` (acquire, clone, release, `releaseExpired` for `prune`),
-`HolderProcess.swift` (the pid a lease lives as long as) and `LeaseError.swift`; and in
+`HolderProcess.swift` (the pid a lease lives as long as; `Extensions/Fieldwork/HolderProcess.swift` says whether it is the caller's session) and `LeaseError.swift`; and in
 `Sources/SimWalkCLI/`, `LeaseCommand.swift` with `LeaseAcquireCommand.swift`, `LeaseReleaseCommand.swift`
 and `LeaseListCommand.swift`. `Simulator.resolve` is where a walk passes over or refuses a leased device.
 Tests: `Tests/SimWalkDriverTests/{LeaseStore,DeviceLeasing}Tests.swift`, the resolve case in

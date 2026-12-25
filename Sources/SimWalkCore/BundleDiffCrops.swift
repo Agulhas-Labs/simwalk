@@ -77,14 +77,14 @@ public extension BundleDiffCrops {
         guard entries.isEmpty else { throw BundleDiffError.cropsDirectoryNotEmpty(path: directory.path, entries: entries.count) }
     }
 
-    /// Writes one PNG per crop of `diff` that is in its screenshot, into `directory`, named `<screen>__<state>__<n>.png`.
+    /// Writes one PNG per crop, of the flags an answer lists, that is in its screenshot, into `directory`, named `<screen>__<state>__<n>.png`.
     ///
-    /// **`n` counts the state's crops in flag order, from 1, whether or not each has a file** — so a crop's name does not move when another in the same state is not in the screenshot, and one flag with a crop on each side takes two consecutive numbers.
+    /// **`n` counts the state's crops in flag order, from 1, whether or not each has a file** — so a crop's name does not move when another in the same state is not in the screenshot, or its flag is not listed, and one flag with a crop on each side takes two consecutive numbers.
     ///
     /// **The separator is `__`, which an id or a slug does not contain**, so two pairs of ids cannot name one file; a target that exists all the same is left as it is and its crop is reported as not written.
     ///
     /// The pixel rect is the point rect times the screenshot's scale (its PNG width over the tree's root width, the viewport), floored at the origin and ceiled at the far edge so the section is never trimmed, then clipped to the image.
-    static func write(_ diff: BundleDiff, reference: CaptureBundle, run: CaptureBundle, into directory: URL, fileManager: FileManager = .default) throws -> BundleDiffCrops {
+    static func write(_ diff: BundleDiff, reference: CaptureBundle, run: CaptureBundle, into directory: URL, listingInherited: Bool = false, fileManager: FileManager = .default) throws -> BundleDiffCrops {
         try requireFresh(directory, fileManager: fileManager)
         do {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -99,6 +99,7 @@ public extension BundleDiffCrops {
                 for (index, flag) in state.flags.enumerated() {
                     for (cropIndex, crop) in flag.crops.enumerated() {
                         number += 1
+                        guard BundleDiffRendering.lists(flag, listingInherited: listingInherited) else { continue }
                         let key = Key(screen: screen.id, state: state.slug, flag: index + 1, crop: cropIndex + 1, side: crop.side)
                         guard crop.visibility != .notInScreenshot else {
                             outcomes[key] = .notInScreenshot

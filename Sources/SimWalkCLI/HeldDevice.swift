@@ -14,9 +14,11 @@ struct HeldDevice {
     let lease: WalkLease
     let claim: WalkClaim
 
-    /// Takes the device `walk` names (`--device`, `--lease`, or any free one), its lease and its claim, before anything touches the device.
-    static func take(for walk: WalkCommand, shell: Shell, leases: LeaseStore, now: Date) throws -> HeldDevice {
-        let (simulator, lease) = try leased(device: walk.device, token: walk.lease, shell: shell, leases: leases, now: now)
+    /// Takes the device `walk` names (`--device`, `--lease`, or any free one), its lease and its claim, before anything touches the device; a device `sessionHolder`, the caller's session, holds is refused saying so.
+    static func take(for walk: WalkCommand, shell: Shell, leases: LeaseStore, now: Date, sessionHolder: Int32 = HolderProcess.sessionHolder()) throws -> HeldDevice {
+        let (simulator, lease) = try LeaseError.explaining(toSession: sessionHolder) {
+            try leased(device: walk.device, token: walk.lease, shell: shell, leases: leases, now: now)
+        }
         do {
             return try HeldDevice(simulator: simulator, lease: lease, claim: LeaseError.takingClaim(udid: simulator.udid, in: leases))
         } catch {

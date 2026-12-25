@@ -73,7 +73,7 @@ struct InstallCommand: ParsableCommand {
         let flags = AgentSelection.Flags(agents: agents.compactMap { Agent(rawValue: $0.rawValue) }, all: all, yes: yes, dryRun: dryRun)
         var selection = AgentSelection.decide(flags, detection: detection, isInteractive: terminal.isInteractive)
         if case let .ask(found) = selection {
-            selection = AgentSelection.afterAsking(accepted: InstallPrompt(tool: .simwalk, ask: terminal.ask).choose(found))
+            selection = AgentSelection.afterAsking(accepted: InstallPrompt(tool: .simwalk, ask: terminal.ask).choose(found, detection: detection))
         }
         switch selection {
         case .needsFlags:

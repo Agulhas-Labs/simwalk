@@ -29,7 +29,9 @@ public struct CaptureManifest: Codable, Equatable, Sendable {
     /// **Format 10 is a state axis an older build has no key for** (SimWalk#199): `orientation`, which a manifest's `state` carries whole. A state decodes strictly (SimWalk#10), so a format-9 reader meets `orientation` as an unknown key and would report a good manifest as torn; it refuses by name instead ("format 10, this build reads 9, …").
     ///
     /// **Format 11 is another route step an older build has no case for**: `drag` (SimWalk#148), a press-and-drag between two points, which a `routeTaken` or `routeTried` may now name. A format-10 reader would report a good manifest as torn, as format 6's `tapPoint` would have, so it refuses by name instead ("format 11, this build reads 10, …").
-    public static let currentFormatVersion = 11
+    ///
+    /// **Format 12 is another route step an older build has no case for**: `launch` (SimWalk#314), which a `routeTaken` or `routeTried` may now name. A format-11 reader would report a good manifest as torn, so it refuses by name instead ("format 12, this build reads 11, …").
+    public static let currentFormatVersion = 12
     /// The format in which an accessibility tree became a typed `AXNode` rather than an untyped dump — named rather than assumed to be the current one, so a refusal blaming the old tree shape keeps naming the format that actually replaced it.
     public static let typedTreeFormatVersion = 2
     /// The format in which a `stateNotApplied` screen began naming the states it refused and keeping the rest — named, like `typedTreeFormatVersion`, rather than assumed to be the current one.
@@ -39,7 +41,7 @@ public struct CaptureManifest: Codable, Equatable, Sendable {
     /// The formats this build will open, newest first.
     ///
     /// Older formats are **read**, not refused, and the distinction is deliberate. What changed between 1 and 2 is the ax-tree artefact, not the manifest: a format-1 bundle's manifest, screenshots and outcomes are all exactly as true today as they were when it was written, and refusing to open one would take `bundle inspect` away from every bundle already on disk to protect a reader from a file it need not open. Formats 2 to 7 lose nothing at all here — each one's vocabulary is a subset of the next. What must never happen is a reader *pretending* to decode a format-1 tree, and that is refused where it happens — `CaptureBundle.axTree(for:)` names the artefact and the format rather than throwing Foundation's `keyNotFound 'type'` at a caller with no idea which file it meant.
-    public static let readableFormatVersions = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    public static let readableFormatVersions = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
 
     /// The format version of the enclosing bundle.
     public var formatVersion: Int

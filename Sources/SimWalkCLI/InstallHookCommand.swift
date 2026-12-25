@@ -94,9 +94,11 @@ struct InstallHookCommand: ParsableCommand {
         try install(locations: locations, executable: executable, claude: claude, guide: guide, runnerSource: runnerSource, now: now).answer
     }
 
-    /// The line both install paths end with (SimWalk#306): an MCP server a client already started, Claude Code's or another's, keeps the binary it launched with, so it goes on refusing as the old binary until its session restarts.
+    /// The line both install paths end with (SimWalk#306): what becomes of an MCP server a client already started, Claude Code's or another's.
+    ///
+    /// It hands over to this binary by itself (`BinaryHandover`), unless it was launched from another path or predates the hand-over: then it goes on as the old binary until its session restarts.
     static var runningServersNote: String {
-        "mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once"
+        "mcp: a server already running from this path switches to this simwalk at its next call; one running from another path, or too old to switch, keeps its own until its agent session is restarted; the CLI uses this one at once"
     }
 
     /// ``answer(locations:executable:claude:guide:runnerSource:now:)`` and what it changed in Claude Code's configuration: the files it rewrote and whether it registered the server.

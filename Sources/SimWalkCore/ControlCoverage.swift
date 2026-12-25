@@ -88,7 +88,7 @@ public struct ControlCoverage {
             label
         case let .tapPoint(label, _), let .swipe(label, _), let .drag(label, _, _, _, _):
             label
-        case .openURL, .back:
+        case .openURL, .back, .launch:
             nil
         }
     }

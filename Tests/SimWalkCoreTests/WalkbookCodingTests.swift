@@ -393,4 +393,21 @@ struct WalkbookCodingTests {
             try JSONDecoder().decode(Walkbook.RouteStep.self, from: Data(#"{"drag":{"from":[40,600],"to":[300,600],"speed":3}}"#.utf8))
         }
     }
+
+    @Test
+    func aLaunchStepIsWrittenWithAnEmptyObjectAndRoundTrips() throws {
+        let json = #"{"launch":{}}"#
+        let step = try JSONDecoder().decode(Walkbook.RouteStep.self, from: Data(json.utf8))
+
+        #expect(step == .launch)
+        #expect(step.description == "launch screen")
+        #expect(try String(decoding: JSONEncoder().encode(step), as: UTF8.self) == json)
+    }
+
+    @Test
+    func anUnknownKeyInsideALaunchStepIsRefused() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(Walkbook.RouteStep.self, from: Data(#"{"launch":{"label":"Today"}}"#.utf8))
+        }
+    }
 }

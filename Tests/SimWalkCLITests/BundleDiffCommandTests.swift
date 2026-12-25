@@ -51,12 +51,11 @@ struct BundleDiffCommandTests {
         #expect(recorder.out.first?.contains("ok — 1 screen compared, 1 state") == true)
     }
 
-    /// A bundle whose own sections cross, against itself (#74): the flag is on both sides, so it is reported apart and is no difference: exit 0, the flag still printed, on the CLI and the MCP face alike.
+    /// A bundle whose own sections cross, against itself (#74): the flag is on both sides, so it is reported apart and is no difference: exit 0, counted and not listed.
     @Test
     func aFlagBothSidesCarryIsReportedApartAndExitsZero() throws {
         let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
-        let crossing = [Section(heading: "Crossing", y: 60, proseOffset: 8)]
-        let (reference, _) = try Self.pair(in: directory, other, reference: crossing, run: crossing)
+        let (reference, _) = try Self.pair(in: directory, other, reference: [Self.crossing], run: [Self.crossing])
         let recorder = StreamRecorder()
 
         try BundleDiffCommand.parse([reference.url.path, reference.url.path]).run(log: Self.log(in: directory), emit: recorder.emit, emitError: recorder.emitError)
@@ -64,9 +63,78 @@ struct BundleDiffCommandTests {
         let answer = try BundleDiffCommand.parse([reference.url.path, reference.url.path]).answer()
 
         #expect(text.contains("ok — "))
-        #expect(text.contains("also in reference"))
+        #expect(!text.contains(", also in reference"))
         #expect(text.contains("also in the reference (not counted)"))
         #expect(answer.verdict.exitCode == 0)
+    }
+
+    /// A state with both kinds lists the counted flags and only counts the rest, on its own line (#315).
+    @Test
+    func aMixedStateListsTheCountedFlagsAndCountsTheRest() throws {
+        let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
+        let (reference, run) = try Self.pair(in: directory, other, reference: [Self.crossing], run: [Self.crossing, Self.gamma])
+
+        let answer = try BundleDiffCommand.parse([reference.url.path, run.url.path]).answer()
+        let lines = answer.text.components(separatedBy: "\n")
+
+        #expect(answer.verdict.exitCode == 2)
+        #expect(lines.contains { $0.hasPrefix("s/light: 1 flag, 1 also in reference · ") })
+        #expect(lines.count { $0.hasPrefix("  ") && $0.contains("run only") } == 1)
+        #expect(!answer.text.contains(", also in reference ·"))
+        #expect(!answer.text.contains("overlap"))
+        #expect(!answer.text.contains("only flags also in the reference"))
+        #expect(lines.count { $0 == "flags also in the reference are not listed; --all lists them" } == 1)
+        #expect(!answer.text.contains("no form difference"))
+    }
+
+    /// States whose flags are all in the reference share one line, none is called free of difference, and the answer exits 0 (#315).
+    @Test
+    func statesWithOnlyInheritedFlagsShareOneLine() throws {
+        let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
+        let (reference, _) = try Self.pair(in: directory, other, reference: [Self.crossing], run: [Self.crossing], screenIDs: ["s", "t"])
+
+        let answer = try BundleDiffCommand.parse([reference.url.path, reference.url.path]).answer()
+        let lines = answer.text.components(separatedBy: "\n")
+
+        #expect(answer.verdict.exitCode == 0)
+        #expect(lines.contains("only flags also in the reference: s/light (1), t/light (1)"))
+        #expect(lines.count { $0 == "flags also in the reference are not listed; --all lists them" } == 1)
+        #expect(!lines.contains { $0.hasPrefix("s/light") || $0.hasPrefix("t/light") || $0.hasPrefix("  ") })
+        #expect(!answer.text.contains("no form difference"))
+    }
+
+    /// A state with an inherited flag and also a shift or Apple audit line, flag or note, has its count on a line of its own; only a state with nothing else is on the shared one (#315).
+    @Test(arguments: OtherFinding.allCases)
+    func aStateWithAnotherFindingIsNotSaidToHaveOnlyInheritedFlags(finding: OtherFinding) throws {
+        let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
+        let (reference, run) = try Self.pair(in: directory, other, reference: [Self.crossing], run: [Self.crossing], screenIDs: ["s", "t"])
+        var diff = BundleDiff.compare(run: run, against: reference)
+        finding.add(to: &diff.screens[0], slug: "light")
+
+        let lines = BundleDiffRendering.lines(of: diff)
+        let counted = try #require(lines.firstIndex { $0.hasPrefix("s/light: 1 flag also in reference · ") })
+
+        #expect(lines.contains("only flags also in the reference: t/light (1)"))
+        #expect(lines.indices.contains(counted + 1) && lines[counted + 1].contains("s/light"))
+        #expect(lines.count { $0 == "flags also in the reference are not listed; --all lists them" } == 1)
+    }
+
+    /// `--all`, and the MCP tool's `all`, list each inherited flag as the rest are listed (#315).
+    @Test
+    func allListsEveryInheritedFlag() throws {
+        let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
+        let (reference, run) = try Self.pair(in: directory, other, reference: [Self.crossing], run: [Self.crossing, Self.gamma])
+
+        let cli = try BundleDiffCommand.parse([reference.url.path, run.url.path, "--all"]).answer()
+        let invocation = try MCPToolInvocation(tool: "diff", arguments: ["reference": reference.url.path, "run": run.url.path, "all": true])
+        let mcp = try MCPToolRunner.answer(tool: invocation.tool, arguments: invocation.argumentVector)
+        let lines = cli.text.components(separatedBy: "\n")
+
+        #expect(cli.verdict.exitCode == 2)
+        #expect(lines.contains { $0.hasPrefix("s/light: 2 flags · ") })
+        #expect(lines.count { $0.hasPrefix("  overlap") && $0.contains(", also in reference · ") } == 1)
+        #expect(!cli.text.contains("--all"))
+        #expect(mcp.text == cli.text)
     }
 
     /// The other half of #74: sections that overlap in the run and not in the reference are a difference.
@@ -166,15 +234,17 @@ struct BundleDiffCommandTests {
     static let alpha = Section(heading: "Alpha", y: 60)
     static let beta = Section(heading: "Beta", y: 200)
     static let gamma = Section(heading: "Gamma", y: 1000)
+    /// A section whose two runs cross, so it raises an overlap flag on whichever side holds it.
+    static let crossing = Section(heading: "Crossing", y: 60, proseOffset: 8)
 
-    /// Two one-screen bundles whose trees hold the given headed sections, each with a real 3x screenshot.
+    /// Two bundles, of one screen unless `screenIDs` names more, whose trees hold the given headed sections, each with a real 3x screenshot.
     ///
     /// The run's directory is the caller's to keep alive: a `TemporaryDirectory` reaps what it holds when it goes.
-    static func pair(in directory: TemporaryDirectory, _ other: TemporaryDirectory, reference: [Section], run: [Section]) throws -> (CaptureBundle, CaptureBundle) {
-        try (bundle(in: directory, sections: reference), bundle(in: other, sections: run))
+    static func pair(in directory: TemporaryDirectory, _ other: TemporaryDirectory, reference: [Section], run: [Section], screenIDs: [String] = ["s"]) throws -> (CaptureBundle, CaptureBundle) {
+        try (bundle(in: directory, sections: reference, screenIDs: screenIDs), bundle(in: other, sections: run, screenIDs: screenIDs))
     }
 
-    static func bundle(in directory: TemporaryDirectory, sections: [Section], sourceLocation: SourceLocation = #_sourceLocation) throws -> CaptureBundle {
+    static func bundle(in directory: TemporaryDirectory, sections: [Section], screenIDs: [String] = ["s"], sourceLocation: SourceLocation = #_sourceLocation) throws -> CaptureBundle {
         let state = Walkbook.CaptureState(theme: .light)
         let children = sections.flatMap { section in
             [
@@ -183,9 +253,12 @@ struct BundleDiffCommandTests {
             ]
         }
         let tree = AXNode(type: "Application", frame: AXNode.Frame(x: 0, y: 0, width: 402, height: 874), children: children)
-        let bundle = try CaptureBundleFixture.write(in: directory, captures: [CaptureBundleFixture.Capture(screenID: "s", state: state, tree: tree)])
-        let capture = try #require(bundle.manifest.screens.first?.captures.first, sourceLocation: sourceLocation)
-        try png(width: 402 * 3, height: 874 * 3, sourceLocation: sourceLocation).write(to: bundle.screenshotURL(for: capture))
+        let bundle = try CaptureBundleFixture.writeWalk(in: directory, screens: screenIDs.map { CaptureBundleFixture.ScreenSpec(id: $0, captures: [CaptureBundleFixture.Capture(screenID: $0, state: state, tree: tree)]) })
+        let captures = bundle.manifest.screens.flatMap(\.captures)
+        try #require(captures.count == screenIDs.count, sourceLocation: sourceLocation)
+        for capture in captures {
+            try png(width: 402 * 3, height: 874 * 3, sourceLocation: sourceLocation).write(to: bundle.screenshotURL(for: capture))
+        }
         return bundle
     }
 
@@ -206,6 +279,27 @@ struct BundleDiffCommandTests {
 }
 
 extension BundleDiffCommandTests {
+    /// Each thing a state can have printed besides its form flags.
+    enum OtherFinding: CaseIterable {
+        case shiftFlag, shiftNote, appleFlag, appleNote
+
+        func add(to screen: inout ScreenDiff, slug: String) {
+            switch self {
+            case .shiftFlag:
+                let element = CaptureManifest.Motion.Element(type: "Button", identifier: nil, label: "Row 2", path: [0])
+                let frame = AXNode.Frame(x: 0, y: 100, width: 300, height: 44)
+                let shift = CaptureManifest.Motion.Shift(element: element, before: frame, after: frame, movedAtMilliseconds: 300, cause: nil)
+                screen.shiftFlags = [ScreenDiff.ShiftFlag(slug: slug, side: .run, shift: shift)]
+            case .shiftNote:
+                screen.shiftNotes = [ScreenDiff.ShiftNote(slug: slug, missingSide: .reference)]
+            case .appleFlag:
+                screen.appleFlags = [ScreenDiff.AppleFlag(slug: slug, rule: "appleContrast", elementType: "StaticText", name: "General", compactDescription: "Contrast nearly passed")]
+            case .appleNote:
+                screen.appleNotes = [ScreenDiff.AppleNote(slug: slug, side: .run, reason: .failed)]
+            }
+        }
+    }
+
     struct Section {
         let heading: String
         let y: Double

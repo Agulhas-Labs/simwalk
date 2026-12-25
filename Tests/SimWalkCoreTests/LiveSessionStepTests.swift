@@ -30,6 +30,19 @@ struct LiveSessionStepTests {
         #expect(hash.count == ShortHash.digits)
     }
 
+    /// The placeholder an empty, unlabelled field is listed by is part of what a reader saw; one a label hides is not (SimWalk#318).
+    @Test
+    func screenHashChangesWithAShownPlaceholderOnly() {
+        func hash(label: String? = nil, placeholder: String) -> String {
+            let frame = AXNode.Frame(x: 16, y: 100, width: 370, height: 44)
+            let field = AXNode(type: "TextField", frame: frame, label: label, placeholder: placeholder)
+            return ScreenHash.of(AXNode(type: "Application", frame: frame, children: [field]))
+        }
+
+        #expect(hash(placeholder: "Name") != hash(placeholder: "Email"))
+        #expect(hash(label: "Account", placeholder: "Name") == hash(label: "Account", placeholder: "Email"))
+    }
+
     // MARK: - ScreenDelta
 
     @Test

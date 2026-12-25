@@ -28,12 +28,14 @@ struct MCPSessionSchemaTests {
     }
 
     @Test
-    func theStepDescriptionNamesEveryKindWithItsKeys() throws {
+    func theStepDescriptionNamesEveryKindASessionTakesWithItsKeys() throws {
         let step = try #require(Self.sessionProperties["step"])
         let description = try #require(step["description"] as? String)
 
-        for kind in Walkbook.RouteStep.kinds {
+        for kind in Walkbook.RouteStep.kinds where kind.name != "launch" {
             #expect(description.contains("\(kind.name){\(kind.keys.joined(separator: ","))}"), "\(kind.name) is missing from: \(description)")
         }
+        // A session is already past launch, so the step a walkbook takes for it is not offered (SimWalk#314).
+        #expect(!description.contains("launch{"))
     }
 }

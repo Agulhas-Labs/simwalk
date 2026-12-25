@@ -22,6 +22,9 @@ struct BundleDiffCommand: ParsableCommand {
     @Option(name: .long, help: ArgumentHelp("Write one PNG per flag crop into this directory, which must be new or empty.", valueName: "dir"))
     var crops: String?
 
+    @Flag(name: .customLong("all"), help: "List the flags the reference also has, which are otherwise only counted, and write their crops.")
+    var all = false
+
     @Option(name: .long, help: JUnitOutput.help)
     var junit: String?
 
@@ -56,7 +59,7 @@ struct BundleDiffCommand: ParsableCommand {
         }
         let diff = BundleDiff.compare(run: runBundle, against: referenceBundle)
         junit?.report = JUnitDiffCases.report(diff)
-        let written = try directory.map { try BundleDiffCrops.write(diff, reference: referenceBundle, run: runBundle, into: $0) }
-        return BundleDiffSummary(diff, reference: referenceBundle, run: runBundle, crops: written).answer()
+        let written = try directory.map { try BundleDiffCrops.write(diff, reference: referenceBundle, run: runBundle, into: $0, listingInherited: all) }
+        return BundleDiffSummary(diff, reference: referenceBundle, run: runBundle, crops: written, listingInherited: all).answer()
     }
 }

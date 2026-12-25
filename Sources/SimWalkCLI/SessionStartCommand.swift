@@ -232,9 +232,9 @@ struct SessionStartCommand: ParsableCommand {
     static func captureState(_ json: String) throws -> Walkbook.CaptureState {
         let state: Walkbook.CaptureState
         do {
-            state = try JSONDecoder().decode(Walkbook.CaptureState.self, from: Data(json.utf8))
-        } catch {
-            throw LiveSessionHostError.unreadableState(reason: DecodingReason.sentence(for: error))
+            state = try WalkbookLoader.captureState(from: Data(json.utf8))
+        } catch let refusal as CaptureStateRefusal {
+            throw LiveSessionHostError.unreadableState(reason: refusal.reason)
         }
         if state.environment?.keys.contains(AnimationsOptIn.libraryEnvironmentKey) == true {
             throw LiveSessionHostError.stateSetsAnimations(variable: AnimationsOptIn.libraryEnvironmentKey)

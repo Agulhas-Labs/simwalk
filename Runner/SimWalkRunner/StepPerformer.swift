@@ -222,6 +222,9 @@ struct StepPerformer {
             let departed = try ScreenIdentity.of(AXTreeCapture.tree(of: app))
             back.tap()
             return try StepResult(arrived(leaving: departed, in: app, budget: budget))
+        case .launch:
+            // Nothing to do: the route is followed in an app just launched (SimWalk#314).
+            return .landed
         }
     }
 

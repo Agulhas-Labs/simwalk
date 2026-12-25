@@ -94,9 +94,42 @@ struct SessionCommandTests {
     /// A `--state` missing its theme is refused naming the key, in the words a walkbook's refusal uses rather than Foundation's dump of its decoding context (SimWalk#223).
     @Test
     func aStateWithoutAThemeIsRefusedNamingTheMissingKey() {
-        #expect(throws: LiveSessionHostError.unreadableState(reason: "missing key 'theme'")) {
+        let reason = "missing key 'theme'. " + Self.stateShape
+
+        #expect(throws: LiveSessionHostError.unreadableState(reason: reason)) {
             try SessionStartCommand.captureState(#"{"orientation":"landscape"}"#)
         }
+    }
+
+    /// One refusal names every unknown key, every missing one and the shape a state takes, so a bad `--state` is fixed in one go (SimWalk#310).
+    @Test
+    func aBadStateIsRefusedNamingEverythingWrongWithIt() throws {
+        let error = try #require(throws: LiveSessionHostError.self) {
+            try SessionStartCommand.captureState(#"{"id":"light","launchArguments":["-x"]}"#)
+        }
+        let text = "\(error)"
+
+        #expect(text.contains("unknown key 'id'"))
+        #expect(text.contains("unknown key 'launchArguments' (did you mean 'arguments'?)"))
+        #expect(text.contains("missing key 'theme'"))
+        #expect(text.components(separatedBy: Self.stateShape).count == 2)
+    }
+
+    /// A value the decode stops at is named after the keys found before it.
+    @Test
+    func aStateWithAWrongValueNamesItBesideItsUnknownKeys() throws {
+        let error = try #require(throws: LiveSessionHostError.self) {
+            try SessionStartCommand.captureState(#"{"id":"x","theme":"purple"}"#)
+        }
+        let text = "\(error)"
+
+        #expect(text.contains("unknown key 'id'"))
+        #expect(text.contains("invalid String value purple at theme"))
+        #expect(text.hasSuffix(Self.stateShape))
+    }
+
+    private static var stateShape: String {
+        #"A state takes theme (required: "light" or "dark") and, optionally, dynamicTypeSize, locale, arguments, environment, layoutDirection, location, resetPermissions, orientation"#
     }
 
     /// A warm read renders exactly what `inspect` renders for the same screen, `--match` included.
@@ -366,6 +399,21 @@ struct SessionCommandTests {
             try SessionStepCommand.parse(["s1", json]).perform(store: fixture.store, processes: fixture.processes, pause: fixture.pause, now: fixture.now)
         } throws: { error in
             "\(error)".contains(named)
+        }
+        #expect(fixture.store.layout(id: "s1").requestNumbers().isEmpty)
+    }
+
+    /// `launch` is a walkbook's step and never a session's, which is already past launch (SimWalk#314).
+    @Test
+    func stepRefusesLaunchBeforeSendingAnything() throws {
+        let fixture = try Fixture()
+        try fixture.session("s1", pid: 77)
+        fixture.processes.runner(77)
+
+        #expect {
+            try SessionStepCommand.parse(["s1", #"{"launch":{}}"#]).perform(store: fixture.store, processes: fixture.processes, pause: fixture.pause, now: fixture.now)
+        } throws: { error in
+            "\(error)".contains("already past launch")
         }
         #expect(fixture.store.layout(id: "s1").requestNumbers().isEmpty)
     }

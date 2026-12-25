@@ -161,7 +161,76 @@ struct InstallCommandTests {
         #expect(!FileManager.default.fileExists(atPath: scratch.settings.path))
     }
 
+    /// Enter to every question sets up only Claude Code, the one agent with a configuration directory here: Cursor (its app) and Codex (on the PATH) default to no, and their questions say why.
+    @Test
+    func enterInstallsOnlyTheAgentWhoseConfigurationDirectoryExists() throws {
+        let scratch = try HookInstallTests.Scratch()
+        let answers = Answers(["", "", ""])
+        let command = try Self.claudeConfiguredOnly([], scratch: scratch, answers: answers)
+
+        try command.run()
+
+        let questions = answers.asked
+        try #require(questions.count == 3, "\(questions)")
+        #expect(questions[0] == InstallPrompt.question(.claude, tool: .simwalk))
+        for (question, name) in [(questions[1], "Cursor"), (questions[2], "Codex")] {
+            #expect(question.contains("into \(name) (never set up here; found only "))
+            #expect(question.hasSuffix(")? [y/N] "))
+        }
+        #expect(FileManager.default.fileExists(atPath: scratch.settings.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.cursorMcp(scratch).path))
+    }
+
+    /// An explicit yes still installs into an agent never set up here.
+    @Test
+    func yesToTheUnconfiguredAgentInstallsIt() throws {
+        let scratch = try HookInstallTests.Scratch()
+        let command = try Self.claudeConfiguredOnly([], scratch: scratch, answers: Answers(["", "y", ""]))
+
+        try command.run()
+
+        #expect(FileManager.default.fileExists(atPath: Self.cursorMcp(scratch).path))
+    }
+
+    /// `--yes` takes every agent found, set up here or not, and asks nothing.
+    @Test
+    func yesFlagStillInstallsEveryAgentFound() throws {
+        let scratch = try HookInstallTests.Scratch()
+        let answers = Answers([])
+        let command = try Self.claudeConfiguredOnly(["--yes"], scratch: scratch, answers: answers)
+
+        try command.run()
+
+        #expect(answers.asked.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: scratch.settings.path))
+        #expect(FileManager.default.fileExists(atPath: Self.cursorMcp(scratch).path))
+    }
+
     // MARK: - Fixtures
+
+    private static func home(_ scratch: HookInstallTests.Scratch) -> URL {
+        scratch.directory.url.appendingPathComponent("home", isDirectory: true)
+    }
+
+    private static func cursorMcp(_ scratch: HookInstallTests.Scratch) -> URL {
+        home(scratch).appendingPathComponent(".cursor/mcp.json")
+    }
+
+    /// The command on an interactive terminal, on a machine inside `scratch` with `~/.claude` there, `Cursor.app` in its applications directory and `codex` on its PATH.
+    private static func claudeConfiguredOnly(_ arguments: [String], scratch: HookInstallTests.Scratch, answers: Answers) throws -> InstallCommand {
+        let applications = scratch.directory.url.appendingPathComponent("Applications", isDirectory: true)
+        for directory in [home(scratch).appendingPathComponent(".claude"), applications.appendingPathComponent("Cursor.app")] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        var command = try command(arguments, scratch: scratch, output: Output())
+        command.machine = AgentDetection.Machine(
+            environment: ["HOME": home(scratch).path, "PATH": ""],
+            applications: applications,
+            pathLookup: { name in name == "codex" ? URL(fileURLWithPath: "/opt/codex/bin/codex") : nil }
+        )
+        command.terminal = InstallTerminal(isInteractive: true, ask: answers.ask)
+        return command
+    }
 
     private static var binary: String {
         "/opt/simwalk/bin/simwalk"
@@ -197,6 +266,30 @@ struct InstallCommandTests {
 }
 
 extension InstallCommandTests {
+    /// Answers each question in turn from a script, keeping what was asked; a spent script is the end of input.
+    final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var remaining: [String]
+        private var questions: [String] = []
+
+        init(_ answers: [String]) {
+            remaining = answers
+        }
+
+        var ask: @Sendable (String) -> String? {
+            { [self] question in
+                lock.withLock {
+                    questions.append(question)
+                    return remaining.isEmpty ? nil : remaining.removeFirst()
+                }
+            }
+        }
+
+        var asked: [String] {
+            lock.withLock { questions }
+        }
+    }
+
     /// What the command printed, in order.
     final class Output: @unchecked Sendable {
         private let lock = NSLock()

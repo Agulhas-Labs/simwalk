@@ -103,6 +103,25 @@ public struct DeviceLeasing {
         return Released(entry: entry, device: change)
     }
 
+    /// Releases the lease on the device `udid` without its token being presented, for a session that lost it: only a lease `sessionHolder` holds, and then as ``release(token:)`` does.
+    ///
+    /// **`udid` is compared whole with the UDIDs of the leases on disk**, never looked up as a device or made into a path, so a name or part of a UDID releases nothing. The token is the one read with the holder, so a lease somebody else takes on the device in between is refused there rather than released.
+    ///
+    /// **Refused while a live session in `sessions` has its runner on the device** (`LeaseError.liveSessionOnDevice`), however that session came by its lease: a session's own lease has this same holder, and releasing it here would leave the runner on the device and `session end` unable to put a phone back as it was found. A record whose runner has exited, or whose pid another process now has, refuses nothing.
+    @discardableResult
+    public func release(device udid: String, sessionHolder: Int32, sessions: LiveSessionStore, processes: any LiveSessionProcesses) throws -> Released {
+        guard let entry = store.all().first(where: { $0.udid == udid }) else {
+            throw LeaseError.noLeaseOnDevice
+        }
+        guard HolderProcess.isSession(sessionHolder, holding: entry.lease.holderPID) else {
+            throw LeaseError.notThisSessionsLease(udid: udid, holderPID: entry.lease.holderPID, expiresAt: entry.lease.expiresAt)
+        }
+        if let live = sessions.all().compactMap(\.record).first(where: { $0.udid == udid && processes.isRunning($0) }) {
+            throw LeaseError.liveSessionOnDevice(udid: udid, sessionID: live.id)
+        }
+        return try release(token: entry.lease.token)
+    }
+
     /// Releases every lease that has expired by `now`, and every lease that cloned its device or found it shut down whose holder is gone — the devices they created deleted and the ones they found shut down shut down again, no other — or, with `dryRun`, names them; for `simwalk prune`.
     ///
     /// A lapsed lease that cloned its device is never reclaimed by an acquisition (`LeaseError.awaitingDeletion`), so this is the only way its clone is deleted: a dead holder's is released here even before its expiry. A dead holder's found-shut-down device goes the same way (SimWalk#249): its walk left it booted, and a booted device is never leased by name, so waiting for the expiry would keep it from every by-name acquisition until then.

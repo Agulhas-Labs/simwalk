@@ -39,6 +39,34 @@ struct WalkbookValidationTests {
     }
 
     @Test
+    func theEmptyRouteRefusalNamesTheLaunchStep() {
+        let problem = WalkbookProblem.emptyRoute(screenID: "today", index: 0)
+
+        #expect(problem.description.contains(#""route": [{"launch":{}}]"#))
+    }
+
+    @Test
+    func aRouteOfLaunchAloneHasNoProblems() {
+        var book = Self.valid()
+        book.screens[0].route = [.launch]
+
+        #expect(WalkbookLoader.problems(in: book) == [])
+    }
+
+    @Test
+    func launchBesideAnotherStepIsReportedWhereverItStands() {
+        var book = Self.valid()
+        book.screens[0].route = [.launch, .tab(label: "Today")]
+
+        #expect(WalkbookLoader.problems(in: book) == [.launchNotAlone(screenID: "today", index: 0, stepIndex: 0)])
+
+        book.screens[0].route = [.tab(label: "Today"), .launch]
+
+        #expect(WalkbookLoader.problems(in: book) == [.launchNotAlone(screenID: "today", index: 0, stepIndex: 1)])
+        #expect(WalkbookProblem.launchNotAlone(screenID: "today", index: 0, stepIndex: 1).description.contains("drop `launch`"))
+    }
+
+    @Test
     func aBlankRouteStepLabelIsReportedWithItsPosition() {
         var book = Self.valid()
         book.screens[0].route = [.tab(label: "Today"), .tap(label: "  ")]

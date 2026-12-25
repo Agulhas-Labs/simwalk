@@ -50,6 +50,25 @@ public struct WalkbookLoader {
         return walkbook
     }
 
+    /// Decodes one capture state given on its own (`session start --state`), refusing with every problem with its keys at once.
+    ///
+    /// The `WalkbookProblemSink` a walkbook load uses, so a state is accepted here exactly when a bare decode accepts it: every unknown and every missing key is listed, then the value the decode stopped at, then the shape a state takes.
+    public static func captureState(from data: Data) throws -> Walkbook.CaptureState {
+        let sink = WalkbookProblemSink()
+        let decoder = JSONDecoder()
+        decoder.userInfo[.walkbookProblemSink] = sink
+        let state: Walkbook.CaptureState
+        do {
+            state = try decoder.decode(Walkbook.CaptureState.self, from: data)
+        } catch {
+            throw CaptureStateRefusal(found: sink.problems, stoppedBy: DecodingReason.sentence(for: error))
+        }
+        guard sink.problems.isEmpty else {
+            throw CaptureStateRefusal(found: sink.problems)
+        }
+        return state
+    }
+
     /// Throws `WalkbookLoadError.invalid` listing every problem found, or returns having found none.
     public static func validate(_ walkbook: Walkbook, source: String) throws {
         let found = problems(in: walkbook)
@@ -166,6 +185,10 @@ public struct WalkbookLoader {
         }
         for (stepIndex, step) in screen.route.enumerated() {
             found.append(contentsOf: problems(in: step, screenID: id, index: index, stepIndex: stepIndex))
+        }
+        // Every route starts from launch, so beside another step `launch` says nothing (SimWalk#314).
+        if screen.route.count > 1, let stepIndex = screen.route.firstIndex(of: .launch) {
+            found.append(.launchNotAlone(screenID: id, index: index, stepIndex: stepIndex))
         }
         if screen.states.isEmpty {
             found.append(.noCaptureStates(screenID: id, index: index))
@@ -469,7 +492,7 @@ private extension Walkbook.RouteStep {
             label
         case let .systemTap(label, _, _):
             label
-        case .openURL, .back:
+        case .openURL, .back, .launch:
             nil
         }
     }

@@ -83,7 +83,9 @@ public struct PixelSignature: Codable, Equatable, Sendable {
     }
 
     /// Whether `tree` has no text a reader lists, so the screen hash and the delta have nothing to go on but the picture.
+    ///
+    /// A line that names an empty field by its placeholder (``BundleScreenQuery/shownPlaceholder(_:)``, which a field reading its placeholder as its value has too) is not such text: the field's prompt stays put while the rest of the screen changes.
     public static func isNeeded(for tree: AXNode) -> Bool {
-        BundleScreenQuery.lines(of: tree).isEmpty
+        BundleScreenQuery.elements(of: tree).allSatisfy { BundleScreenQuery.shownPlaceholder($0) != nil }
     }
 }

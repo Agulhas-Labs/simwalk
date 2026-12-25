@@ -6,13 +6,20 @@ import Foundation
 
 /// A ``BundleDiff`` as text: the two builds and what a flag can mean, the tallies, then one line per flag under the state it is on.
 ///
+/// **A flag the reference also has is counted, not listed**, unless asked for: it is no difference between the two bundles, and there can be many more of them than of the flags that are.
+///
 /// **Compact enough for a screen's budget of about fifty lines.** A state with no flag is not listed — the tally counts it — and a screen whose every state is clean is named once, on one line, so the reader can see it was compared. What is unpaired or not compared is always listed: an omission would read as "no difference".
 public struct BundleDiffRendering {
     /// The diff as lines of text.
     ///
-    /// With `crops`, each flag's crop carries the bare name of the file it was written to, and the header names the directory once.
-    public static func lines(of diff: BundleDiff, crops: BundleDiffCrops? = nil) -> [String] {
-        header(diff, crops: crops) + diff.screens.flatMap { screenLines($0, crops: crops) } + cleanLine(diff)
+    /// With `crops`, each flag's crop carries the bare name of the file it was written to, and the header names the directory once. With `listingInherited`, the flags the reference also has are listed with the rest.
+    public static func lines(of diff: BundleDiff, crops: BundleDiffCrops? = nil, listingInherited: Bool = false) -> [String] {
+        header(diff, crops: crops) + diff.screens.flatMap { screenLines($0, crops: crops, listingInherited: listingInherited) } + inheritedLines(diff, listingInherited: listingInherited) + cleanLine(diff)
+    }
+
+    /// Whether an answer lists `flag`, and so writes its crops.
+    static func lists(_ flag: FormFlag, listingInherited: Bool) -> Bool {
+        listingInherited || !flag.isInherited
     }
 
     /// The diff as one block of text.
@@ -61,6 +68,26 @@ public struct BundleDiffRendering {
         diff.inheritedFlagCount > 0 ? ", \(count(diff.inheritedFlagCount, "flag")) also in the reference (not counted)" : ""
     }
 
+    /// What was left out: one line naming every state whose flags are all also in the reference and which has nothing else printed, then how to list what was not; nothing when every flag is listed.
+    static func inheritedLines(_ diff: BundleDiff, listingInherited: Bool) -> [String] {
+        let states = diff.screens.filter(\.isCompared).flatMap { screen in
+            screen.states.filter(\.isCompared).map { (path: "\(screen.id)/\($0.slug)", flags: $0.flags, hasMore: hasMoreToPrint(screen, slug: $0.slug)) }
+        }
+        let isOmitted = { (flag: FormFlag) in !lists(flag, listingInherited: listingInherited) }
+        guard states.contains(where: { $0.flags.contains(where: isOmitted) }) else { return [] }
+        let whole = states.filter { !$0.hasMore && !$0.flags.isEmpty && $0.flags.allSatisfy(isOmitted) }.map { "\($0.path) (\($0.flags.count))" }
+        let line = whole.isEmpty ? [] : ["only flags also in the reference: \(whole.joined(separator: ", "))"]
+        return line + ["flags also in the reference are not listed; --all lists them"]
+    }
+
+    /// Whether the state has lines besides its form flags: a shift or Apple audit flag, or a note that one of the two was not compared.
+    ///
+    /// Such a state has more than inherited flags, so its count of them gets a line of its own instead of a place on the shared one.
+    static func hasMoreToPrint(_ screen: ScreenDiff, slug: String) -> Bool {
+        let slugs = (screen.shiftFlags ?? []).map(\.slug) + (screen.shiftNotes ?? []).map(\.slug) + (screen.appleFlags ?? []).map(\.slug) + (screen.appleNotes ?? []).map(\.slug)
+        return slugs.contains(slug)
+    }
+
     /// The screens on one side only, a line per side.
     static func unpairedLines(_ diff: BundleDiff) -> [String] {
         [BundleDiff.Side.reference, .run].compactMap { side in
@@ -70,14 +97,14 @@ public struct BundleDiffRendering {
     }
 
     /// One screen's lines: why it was not compared, the states on one side only, and each flagged or unreadable state with its flags.
-    static func screenLines(_ screen: ScreenDiff, crops: BundleDiffCrops? = nil) -> [String] {
+    static func screenLines(_ screen: ScreenDiff, crops: BundleDiffCrops? = nil, listingInherited: Bool = false) -> [String] {
         guard screen.isCompared else {
             let reference = CaptureBundleSummary.outcomeWords(screen.referenceOutcome)
             let run = CaptureBundleSummary.outcomeWords(screen.runOutcome)
             return ["\(screen.id): not compared — reference \(reference), run \(run)"]
         }
         let unpaired = screen.unpairedStates.map { "\(screen.id)/\($0.slug): \($0.side.rawValue) only — \($0.screenshotPath)" }
-        return unpaired + stateLines(of: screen, crops: crops) + shiftLines(of: screen) + appleLines(of: screen)
+        return unpaired + stateLines(of: screen, crops: crops, listingInherited: listingInherited) + shiftLines(of: screen) + appleLines(of: screen)
     }
 
     /// One line per layout shift on one side only, then a note for each state whose shifts could not be compared; a shift flag has no crop, so `bundle screen --match` is how to find its element.
@@ -163,7 +190,7 @@ public struct BundleDiffRendering {
         cause.map { "\($0.change.rawValue) \(elementText($0.element))" } ?? "no cause named"
     }
 
-    private static func stateLines(of screen: ScreenDiff, crops: BundleDiffCrops?) -> [String] {
+    private static func stateLines(of screen: ScreenDiff, crops: BundleDiffCrops?, listingInherited: Bool) -> [String] {
         screen.states.flatMap { state -> [String] in
             let path = "\(screen.id)/\(state.slug)"
             for (side, segmentation) in [(BundleDiff.Side.reference, state.reference), (.run, state.run)] {
@@ -171,9 +198,16 @@ public struct BundleDiffRendering {
                     return ["\(path): not compared — the \(side.rawValue)'s tree could not be read: \(reason)"]
                 }
             }
-            guard !state.flags.isEmpty else { return [] }
+            // Numbered before filtering: a flag's crops are keyed by its position among all the state's flags.
+            let listed = state.flags.enumerated().filter { lists($0.element, listingInherited: listingInherited) }
             let screenshot = state.run.screenshotPath
-            return ["\(path): \(count(state.flags.count, "flag")) · \(screenshot)"] + state.flags.enumerated().map { index, flag in
+            guard !listed.isEmpty else {
+                guard !state.flags.isEmpty, hasMoreToPrint(screen, slug: state.slug) else { return [] }
+                return ["\(path): \(count(state.flags.count, "flag")) also in reference · \(screenshot)"]
+            }
+            let omitted = state.flags.count - listed.count
+            let also = omitted > 0 ? ", \(omitted) also in reference" : ""
+            return ["\(path): \(count(listed.count, "flag"))\(also) · \(screenshot)"] + listed.map { index, flag in
                 "  " + flagLine(flag, screenshot: screenshot) { crop, side in crops?.outcomes[BundleDiffCrops.Key(screen: screen.id, state: state.slug, flag: index + 1, crop: crop, side: side)] }
             }
         }

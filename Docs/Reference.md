@@ -9,7 +9,7 @@ This file lists every command, every walkbook key and what each answer means. Re
 - [The walkbook file](#the-walkbook-file): screens, motion, `expect`, states
 - [Preparing the device with `setup`](#preparing-the-device-with-setup)
 - [Checking a walkbook with `validate`](#checking-a-walkbook-with-validate)
-- [Route steps](#route-steps): `tab`, `tap`, `longPress`, `swipe`, `type`, `scrollTo`, `tapPoint`, `drag`, `openURL`, `back`
+- [Route steps](#route-steps): `tab`, `tap`, `longPress`, `swipe`, `type`, `scrollTo`, `tapPoint`, `drag`, `openURL`, `back`, `launch`
 - [Tapping a point with `tapPoint`](#tapping-a-point-with-tappoint)
 - [Dragging with `drag`](#dragging-with-drag)
 - [Answering system sheets with `systemTap`](#answering-system-sheets-with-systemtap)
@@ -356,7 +356,7 @@ cadence and the count. A change that comes and goes between two reads, or an ani
 see, is not in it. A capture without the record means motion was not recorded, never that there was none.
 Three more keys (SimWalk#67):
 - `shifts`: each layout shift seen, as the element's identity, its box before and after, when it moved (ms) and its cause. Absent means shifts were not recorded; `[]` means none were seen.
-- `landingMilliseconds`: from the last step's action returning to the arrival read, the first read in which the screen it was taken on has been left. That is the first structural change, so for a push it times when the new screen starts to arrive, not when its slide finishes. Absent with no route, and for `type`, `scrollTo`, `swipe`, `tapPoint`, `drag`, `systemTap` and an already-selected tab.
+- `landingMilliseconds`: from the last step's action returning to the arrival read, the first read in which the screen it was taken on has been left. That is the first structural change, so for a push it times when the new screen starts to arrive, not when its slide finishes. Absent with no route, and for `type`, `scrollTo`, `swipe`, `tapPoint`, `drag`, `systemTap`, `launch` and an already-selected tab.
 - `measuredReadSpacingMilliseconds`: the median gap between reads, which is the cadence as measured and not as asked for. A median, because the screenshot bracket read has no pause before it and one slow read would skew a mean.
 
 A shift is a matched element whose box moved by at least 1 pt while, in the same pair of reads, something else was inserted, removed or resized in line with it: inserted or grown on the side it moved away from, or removed or shrunk on the side it moved towards, clear of it along that line and in the same column or row. The nearest such change is named as the cause. That condition excludes push slides and a `systemTap` sheet (a sheet overlaps what it covers, so it is never a cause). An app's own scroll is not a shift: when all of a scroll container's content that moved, moved by one offset relative to the container (a section header pinned in place does not count against it), it scrolled, even where a lazy list built and dropped rows at its edges, unless a change inside the container has exactly that extent (an inserted or removed box plus the gap to its matched neighbour beyond it, an inserted box also plus the gap before it, or a resize's growth; never a box alone, which a scroll's step would match against the height of some row, or icon, a lazy list built meanwhile, as a banner arriving at the top of a list does), or an insertion and a removal starting at one place differ in length by it (a loading text replaced by a taller header; their own lengths, so a label changing in place mid-scroll is no cause, and a replacement whose gap below changed too is missed). Two scrolls read as shifts: an app scrolling a lazy list of uniform rows by exactly a whole number of rows (their insertion or removal), and a pinned section header handed over by the next one mid-scroll. A displacement inside a scroll container that no single change or replacement has the extent of reads as a scroll and is missed. After a `scrollTo` or `systemTap`, a move inside a scroll container that matches the offset most of it moved by is excluded too. Elements pair top-down, children only under a paired parent, by type, identifier and label, and an anonymous element by its type and the first label or identifier it holds, or, where that is shared (rows beginning with one icon), every name it holds in order; the roots always pair, and so does an anonymous sibling that is the only one of its type in both reads (the window, whatever the screen's first label became). A group of siblings that does not pair one-to-one is left out rather than guessed, as are rows that begin alike when one's own text changed (a row whose first name changed, an icon swapped, reads as a removal and an insertion). Only labelled or identified elements are reported, and a descendant moving with a reported ancestor is folded into it. Tree paths are `[Int]` from the root: a shifted element's, and an inserted or resized cause's, in the later read; a removed cause's in the earlier. Keyboard avoidance is reported (a pinned button moving with cause `resized ScrollView`); `bundle diff` compares a shift's presence across bundles, which keeps a consistent one from flagging. The cost is that a displacement whose cause is not in the tree is missed, and so is a shift that comes and goes between two reads, and one whose insertion is read at its final box while what it pushes is part way along (inside a scroll container that reads as a scroll); two live walks of the banner fixture never read rows mid-slide, so accessibility frames appear to be the model layer's.
@@ -708,6 +708,7 @@ screen has held still for the quiet period.) `tab` looks tabs up by name and doe
 | systemTap | `{"systemTap":{"label":"Allow"}}` | tap a control on a system permission sheet or alert, SpringBoard's first, then the app's window; `"atLaunch":true` on a route's first step declares that the launch raised the sheet |
 | openURL | `{"openURL":{"url":"myapp://detail"}}` | open a URL in the app (`http`/`https` through the system); lands only if the screen changed, so a URL the app does not route is UNREACHABLE |
 | back | `{"back":{}}` | navigate back one level |
+| launch | `{"launch":{}}` | nothing: the screen is the app's launch screen. It is the route's only step (every route starts from launch, so `validate` refuses it beside another, and refuses an empty `[]`), and `session step` refuses it, a session being already past launch |
 
 Note `back` takes an empty object like every other step, not the bare string `"back"` — the whole
 vocabulary is written the same way, and each row above is pinned by a test against the encoder.
@@ -994,12 +995,12 @@ simwalk bundle inspect <path>      # summarises a bundle: screens, outcomes, ref
 simwalk bundle screen <path> <step>   # one screen's identifier and the text on screen, by the number inspect lists
 simwalk bundle audit <path>        # every rule (chevron rows, unlabelled controls, symbol-name labels, shared labels, targets under 44 pt, reading order, overflow at accessibility type); --only <rule>, repeatable, picks some; --walkbook <walkbook.json> adds the motionBudget and performanceBudget rules over the screens' `budgets`
 simwalk discover --app <bundle id> --lease <token> --output <draft.walkbook.json>   # crawls tabs and disclosure rows into a draft walkbook; --depth, --max-screens
-simwalk lease acquire [--device <udid|name>] [--clone-from <udid>] [--physical <udid>] [--family iphone|ipad] [--ttl 30m]   # a device of your own, and its token
-simwalk lease list                 # what is leased, to which pid, until when — never the tokens
+simwalk lease acquire [--device <udid|name>] [--clone-from <udid>] [--physical <udid>] [--family iphone|ipad] [--ttl 30m] [--quiet]   # a device of your own, its token on the last line; --quiet prints the bare UDID and token only
+simwalk lease list                 # what is leased, to which pid, until when, and which are this session's — never the tokens
 simwalk lease renew <token> [--ttl 30m]   # extend a lease; never shortens it
-simwalk lease release <token>      # give it back; a clone is deleted, a device found shut down is shut down again
+simwalk lease release <token> | --device <udid>   # give it back (--device: a lease this session took, when its token is lost); a clone is deleted, a device found shut down is shut down again
 simwalk bundle oracle <path> --walkbook <walkbook.json>   # each figure the walkbook names, read off the bundle and checked against the walkbook's oracle command; exit 2 on anything but a match
-simwalk bundle diff <ref> <run> [--crops <dir>]   # form differences between two bundles (presence, order, box), a crop PNG per flag; and, for walks with motion on, a layout shift present on one side only (matched by element type, identifier and label, never box or time; a flag line `shift only in run you/light: Button 'Row 2' moved 0,+72 pt — cause: ...`, no crop; a side with no shift record is a note, not a flag; settle time is never compared); exit 2 on any flag the reference does not also have, or anything not compared (a flag both bundles carry, `also in reference`, is printed and tallied apart and does not count: a bundle against itself exits 0)
+simwalk bundle diff <ref> <run> [--crops <dir>] [--all]   # form differences between two bundles (presence, order, box), a crop PNG per flag; and, for walks with motion on, a layout shift present on one side only (matched by element type, identifier and label, never box or time; a flag line `shift only in run you/light: Button 'Row 2' moved 0,+72 pt — cause: ...`, no crop; a side with no shift record is a note, not a flag; settle time is never compared); exit 2 on any flag the reference does not also have, or anything not compared (a flag both bundles carry, `also in reference`, is tallied apart and does not count: a bundle against itself exits 0. By default it is not listed either, and has no crop: a state's line counts such flags beside its own, states with nothing else share one line, and a state with other findings (a shift, an Apple audit issue or a note that one was not compared) has its count on a line of its own; `--all` lists them and writes their crops)
 simwalk usage                      # what has been called, how long it took, what failed and why, what it saved
 simwalk usage --since 3d           # the same over the last three days (or 12h); --unredact prints failure reasons
 simwalk usage --session <id>      # only one Claude Code session's calls: the figures the status line prints for it; composes with --since
@@ -1132,7 +1133,14 @@ app is refused on an iPad (SimWalk#166); `--family iphone|ipad` leases only that
 is refused as `no shut-down iOS <v> iPhone simulator is free` (it is refused beside `--device`, `--clone-from` or
 `--physical`, where the device named decides). It warns
 when the holder it found is its own parent and not a known long-lived process, and `--holder-pid` names the
-right one. `lease list` shows what is held, never the tokens; `lease renew <token> [--ttl]` extends a lease
+right one. The token is the last line `acquire` prints; `--quiet` prints two lines and no more, the bare UDID and then
+the bare token, with any warning on stderr and the same exit code. **A session that lost its token** ends the lease with
+`lease release --device <udid>`, which takes the full UDID, never a name, and only a lease whose holder is the
+caller's own session; any other is refused, naming the holder's pid, and left as it is. It also refuses while a live
+session is on the device, naming the `simwalk session end <id>` that ends it and hands the device back. All the agents
+of one session share a holder, so check that the lease is yours and not another agent's: when `lease acquire` or a walk
+is refused over a device your own session holds, the refusal says so. `lease list` shows what is held, marks the
+session's own leases `this session`, and never prints a token; `lease renew <token> [--ttl]` extends a lease
 (never shortens it; refused once its holder has exited); `lease release <token>` gives it back, shutting
 down and deleting a clone, and shutting down a device the lease found shut down (a walk under the lease booted it,
 and a booted device is never leased by name, so it goes back as it was found); a device found booted is left as it
@@ -1227,7 +1235,9 @@ popover covers the screen, the presentation's) and **the text on screen** with v
 accessibility order. `--state <slug>` picks a state by its slug or its leading component (`light`, `dark` for `light-args_<h>`; two slugs sharing the component are refused as ambiguous, naming both; a slug that matches exactly always wins); with none, a multi-state screen answers for the first
 and the verdict names the others (SimWalk#101). Off-screen elements are counted, not listed; `--all` lists
 them after the on-screen ones, each marked `(off screen)`. `--match <text>` narrows the listing and searches
-on screen and off, on-screen hits first. A labelled element that is not a control and holds no enabled control,
+on screen and off, on-screen hits first. An empty text field with no label is listed by its placeholder,
+`What needs doing (placeholder) · TextField · …`, and `--match` finds it by that; a field with a label or a value
+of its own is listed by those. A labelled element that is not a control and holds no enabled control,
 whose every labelled or valued descendant is an `Image` or text its own label contains, is one row with its
 insides counted, not listed: `8 stars · Other (8 images inside) · …`, `Step 3 of 4, Setup · Other (2 texts
 inside) · …`, `(1 image, 2 texts inside)` (SimWalk#264). The row says what is inside, not what VoiceOver does,
@@ -1277,12 +1287,12 @@ evidence, so extents that differ by size are a row each (SimWalk#219).
 
 ### `bundle diff`
 
-`simwalk bundle diff <ref> <run> [--crops <dir>]` compares two bundles by form and writes a crop for each flag.
+`simwalk bundle diff <ref> <run> [--crops <dir>] [--all]` compares two bundles by form and writes a crop for each flag it lists. A flag the reference also has is counted apart, not listed and has no crop; `--all` lists such flags and writes their crops. A state with nothing else to report shares one line with the others like it, while a state with other findings has its count on a line of its own.
 
 **`diff` flags.** Open only the crops a flag names, not the screenshots. A flag marked
 `list — may be data-driven` is a section of same-shaped rows: open its crop and treat it as a value.
 
-`--junit <file>` writes one failing case per counted flag (`<state> · <rule> · <key>`, classname the screen id; a layout shift is `<state> · shift · <element>`, an Apple audit issue `<state> · apple · <rule> · <element>`), one passing case per compared state with none, and a skipped case for each screen or state on one side only or not compared. A flag the reference also has is printed, never counted, and is not a case. See "JUnit output".
+`--junit <file>` writes one failing case per counted flag (`<state> · <rule> · <key>`, classname the screen id; a layout shift is `<state> · shift · <element>`, an Apple audit issue `<state> · apple · <rule> · <element>`), one passing case per compared state with none, and a skipped case for each screen or state on one side only or not compared. A flag the reference also has is not counted and is not a case. See "JUnit output".
 
 **Apple audit issues.** For walks that ran Apple's accessibility audit, a state both bundles audited is compared for issues the run has and the reference lacks: `  apple  appleContrast  root/light: StaticText 'General' — Contrast nearly passed, not in reference`. An issue is its type, its element's type and identifier (else label) and Apple's description, never its frame, and each is counted: two equal issues in the run against one in the reference are one flag. An issue only the reference has is not a flag, and a changed description on one element is a new issue. It counts like a layout shift (exit 2) and has no crop. When neither bundle was audited nothing is printed; when only one has any record, one line says `apple audit: not compared — the reference was not audited` (or `the run`); otherwise a state one side did not audit, or whose audit failed or could not be read, gets `  root/light: apple audit not compared: the run's audit failed`.
 
@@ -1386,7 +1396,8 @@ one keeps only the newest 20 there.
 **Live sessions** (`simwalk session start|read|step|save|end|list`, and the MCP `session` tool) keep one runner resident on an owned device —
 named by UDID or taken by lease (a booted simulator that is yours, or a paired physical iPhone or iPad, which the session leases and which needs `--team`; `--runner-bundle-id` names the runner when the default is not one the team can sign; both are refused on a simulator) — so reading the running app's screen costs about 0.4 s instead of a runner
 launch per `inspect`. `start --app <bundle id> [--state <json>] [--animations]` launches the app under a capture state and
-prints an id; `read <id> [--match <text>] [screenshot options]` answers in `inspect`'s form; `end <id>` stops the runner, puts back
+prints an id (a `--state` it cannot take is refused once, naming every unknown and missing key, any wrong value the
+decode reaches, and the shape a state takes: `theme` required, `"light"` or `"dark"`, the rest optional); `read <id> [--match <text>] [screenshot options]` answers in `inspect`'s form; `end <id>` stops the runner, puts back
 what it changed on the device (the appearance it was found in, accessibility) and removes the session;
 `list` shows each session and whether its runner is still running, and switches the device's accessibility back
 on, once, for a session whose runner stopped without `end` (the XCUITest teardown switched it off, and after an
@@ -1420,7 +1431,7 @@ reports an appearance it does not draw. A session ends itself after 900 s withou
 record. `step <id> '<route step JSON>' [--guard <hash>]` performs one step with the walk's own code and
 answers the step as a walkbook writes it, then (for a `tap`, `scrollTo`, `type` or `longPress`) a `bound: label · Type · x,y w×h` line naming the element the label resolved to (SimWalk#93; ` = value` follows the label where the element has one — for a `type` step, the field's value or placeholder before typing), the new screen hash and what appeared and disappeared (an element read again a pulse apart, the same label, value and type within 8% of its frame, is neither); on a screen the step did not leave, an element whose selection or enablement changed is a `~` line ending in what changed (`~ 6 · Button · 16,300 80×80 · selected`, or `not selected`, `enabled`, `disabled`), counted in the `delta:` line as `, N changed` when there are any, and a tap whose lasting effect is such a change on the tapped element itself lands (SimWalk#251); a guard whose
 hash is stale is refused before anything acts. On a screen whose tree lists no text (an app drawn into one
-Metal view) the hash also covers a coarse picture of the screen (16 columns, four brightness levels: identical pixels hash alike, and a small change moves the hash only when a
+Metal view), or none but an empty field's placeholder, the hash also covers a coarse picture of the screen (16 columns, four brightness levels: identical pixels hash alike, and a small change moves the hash only when a
 cell's mean crosses a level boundary), taken from the screen's screenshot (turned upright in landscape), by the one function a read and a step
 share, only then: the step adds a `pixels: N% of the screen changed` line after `delta:` (SimWalk#150), and a read a
 `pixels: hashed` line after its `screen` line, which keeps its form (SimWalk#223). An
@@ -1553,7 +1564,7 @@ about route steps, states, `setup`, `expect` and the oracle.
   running app for a fraction of a screenshot's tokens.
 - **Sessions.** A step that does not land is qualified and `save` names it. `save` also takes
   `[--expect <identifier>]` and `[--since <n>]`. A screen with a changing value (a clock) changes its hash
-  every read; step it unguarded. A screen with no text whose picture animates (the pixel hash
+  every read; step it unguarded. A screen with no text (an empty field's placeholder is not counted) whose picture animates (the pixel hash
   moves) holds a `--guard` while no more than 10% of the screen moved since the hash was printed; a screen with text holds one while its elements are the same and each frame moved within 8% of its size (2 pt at least).
 
 ## Driving a real iPhone with `simwalk mirror`
@@ -1697,7 +1708,8 @@ therefore answers a `walk` in one of two modes, chosen from the client's name.
   the eight tools without `walk_status`. Renaming that client would switch it into
   bounded mode, which is why a test pins the JSON.
 - **Bounded.** Every other client, including one that sends no `clientInfo`, gets the rest of this section.
-  `SIMWALK_MCP_CLIENT`, when set, replaces the recorded name (for tests).
+  `SIMWALK_MCP_CLIENT`, when set, replaces the recorded name: for tests, and set by a server that switches to a
+  newer binary, which never sees `initialize`.
   A bounded client's `initialize` result also carries a short `instructions` string (about 1 KB: dry run first, the
   verdict lines, `walk_status` handles, `inspect` with `step`), because Cursor's model reads it. Claude Code's result carries
   only a short pointer, two or three lines naming the guide and this reference (it has the full guide as a rule file).
@@ -1724,7 +1736,7 @@ walks are treated the same way.
 in-process state per walk it started, `running` then `ended(answer)`, behind one lock. For such a handle
 `walk_status` consults that state and never the file's phase: ended returns the held answer, verbatim and
 byte-for-byte on every poll; running waits up to the budget from the start of this call, then returns the
-`running` line. A held answer is kept per full handle for the server's lifetime; a poll whose response a
+`running` line. A held answer is kept per full handle until the server exits or switches to a newer binary; a poll whose response a
 cancel suppressed consumes nothing. For any other handle the file is read, by this precedence, first match
 wins:
 
@@ -1841,7 +1853,7 @@ simwalk install --yes                           # every agent found, without ask
 simwalk install --agent cursor --cursor-dir DIR # Cursor only, into DIR instead of ~/.cursor
 ```
 
-- `--agent claude|cursor|codex` (repeatable) installs into that agent whether or not it was found; `--all` names all three; `--yes` takes every agent found. With none of them it asks once per agent on a terminal, and installs nothing without one.
+- `--agent claude|cursor|codex` (repeatable) installs into that agent whether or not it was found; `--all` names all three; `--yes` takes every agent found. With none of them it asks once per agent on a terminal, and installs nothing without one. An agent never set up on this machine (found only by its app or a binary on the `PATH`, with no configuration directory of its own) defaults to no, and its question says why; any other agent defaults to yes.
 - `--cursor-dir` is the directory holding Cursor's `mcp.json` and `hooks.json` (default `~/.cursor`). `--guide` is passed to the Claude Code step as `install-hook --guide` takes it.
 - Claude Code's step is `install-hook`'s own answer (runner snapshot, server, status line, `PreToolUse` hook, guide). Cursor's step registers `simwalk mcp` and the `preToolUse` hook `simwalk hook pre-tool-use --agent cursor`, leaving other tools' entries alone; Cursor support is experimental, and it has no status line or machine-wide rule.
 - Codex is not supported, and support is not planned: `codex: not supported by simwalk, and support is not planned — skipped`, never a failure.
@@ -1934,7 +1946,9 @@ With Claude Code (`claude` on your PATH) it also makes four registrations. When 
   a file already identical to the guide is left; a file that differs is kept as `simwalk.md.bak-simwalk`
   before it is replaced, so somebody's own notes at that path are not lost (there is no stamp marker).
 
-A successful install ends its lines with `mcp: agent sessions already open keep the simwalk they started with until restarted; the CLI uses this one at once`: an MCP server keeps the binary its agent session launched with, so a session already open refuses a walk with "this simwalk process is running sha256 … but <path> now holds sha256 …" (restart the session, or use the CLI) until it is restarted.
+A successful install ends its lines with `mcp: a server already running from this path switches to this simwalk at its next call; one running from another path, or too old to switch, keeps its own until its agent session is restarted; the CLI uses this one at once`.
+
+**A running MCP server switches to a new binary by itself.** When a call arrives and the server is idle (no other call, and no bounded walk, still running), it checks the file it was launched from. If that file has changed and the new binary has its own runner, from `install-hook` or shipped beside it, the server replaces itself with the new binary and that answers the call. The process id, the client's connection and any device lease the server holds stay as they are. `walk_status` for a walk that ended before the switch is answered from its files, by the table under [Bounded walks](#bounded-walks). A client reads the tool list once, so a tool or argument new in that version shows only after the agent session restarts. A binary copied in without its runner is not switched to: a walk then refuses with "this simwalk process is running sha256 … but <path> now holds sha256 …" until `install-hook` has run. If the new binary cannot be started, the server says so once on stderr and carries on with the old one. A server launched from another path (a package upgrade that moved the binary), or by a version without this, needs its agent session restarted.
 
 Without Claude Code it installs the runner, skips the four registrations and answers qualified (exit 2), saying so. To use SimWalk from another MCP client, have that client run `simwalk mcp`.
 

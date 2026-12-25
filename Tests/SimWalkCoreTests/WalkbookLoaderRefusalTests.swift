@@ -42,6 +42,13 @@ struct WalkbookLoaderRefusalTests {
         ])
     }
 
+    @Test
+    func aKeyInsideALaunchStepIsNamedAsUnknown() throws {
+        let problems = try Self.refusal(screen: #"{"id":"today","route":[{"launch":{"wait":1}}],"states":[{"theme":"light"}]}"#)
+
+        #expect(problems == [.unknownKey(path: "screens[0].route[0].launch", key: "wait", suggestion: nil)])
+    }
+
     /// A misspelled step label is a named refusal.
     @Test
     func amisspelledStepLabelIsNamedBesideTheKeyItLeavesMissing() throws {

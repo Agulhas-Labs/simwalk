@@ -1,5 +1,5 @@
 {
-  "originHash" : "f96be5c46f20d567aee858736409a00c5d44c32ceb444276bb287be7b77264a8",
+  "originHash" : "12a849f27cc11bed5b8215a6ad15287d3e7723fea418364277ecde74bdf8ecf7",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Agulhas-Labs/swift-fieldwork.git",
       "state" : {
-        "revision" : "675c8098983f8509358d574e10fbcf876d39018b",
-        "version" : "0.15.0"
+        "revision" : "01119b77eb6f48edd3052bfa8ef0f632ec3c3224",
+        "version" : "0.16.0"
       }
     }
   ],

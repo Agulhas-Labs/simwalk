@@ -55,13 +55,31 @@ struct BundleDiffCropsTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: target.path).count == 2)
     }
 
+    /// An unlisted inherited flag writes no crop, and the counted flag after it keeps the key and file names it has when both are listed (#315).
+    @Test
+    func anUnlistedFlagBeforeACountedOneDoesNotRenumberIt() throws {
+        let (directory, other) = try (TemporaryDirectory(), TemporaryDirectory())
+        let (reference, run) = try BundleDiffCommandTests.pair(in: directory, other, reference: [BundleDiffCommandTests.alpha], run: [BundleDiffCommandTests.alpha])
+        let diff = Self.diff(run, states: [Self.state([Self.overlap(run, alsoInReference: true), Self.overlap(run)], run)])
+        let (target, all) = (directory.url.appendingPathComponent("crops"), directory.url.appendingPathComponent("all"))
+
+        let crops = try BundleDiffCrops.write(diff, reference: reference, run: run, into: target)
+        _ = try BundleDiffCrops.write(diff, reference: reference, run: run, into: all, listingInherited: true)
+        let lines = BundleDiffRendering.lines(of: diff, crops: crops)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.path).sorted() == ["s__light__3.png", "s__light__4.png"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: all.path).sorted() == ["s__light__1.png", "s__light__2.png", "s__light__3.png", "s__light__4.png"])
+        #expect(Set(crops.outcomes.keys.map(\.flag)) == [2])
+        #expect(lines.count { $0.contains("→ s__light__3.png") && $0.contains("→ s__light__4.png") } == 1)
+    }
+
     static func path(_ bundle: CaptureBundle) -> String {
         bundle.manifest.screens[0].captures[0].screenshotPath
     }
 
-    static func overlap(_ bundle: CaptureBundle) -> FormFlag {
+    static func overlap(_ bundle: CaptureBundle, alsoInReference: Bool = false) -> FormFlag {
         let path = path(bundle)
-        return FormFlag(key: "A", finding: .overlappingSections(other: "B", alsoInReference: false), crops: [
+        return FormFlag(key: "A", finding: .overlappingSections(other: "B", alsoInReference: alsoInReference), crops: [
             SectionCrop(side: .run, screenshotPath: path, rect: AXNode.Frame(x: 14, y: 60, width: 374, height: 44), visibility: .whole),
             SectionCrop(side: .run, screenshotPath: path, rect: AXNode.Frame(x: 14, y: 100, width: 374, height: 44), visibility: .whole),
         ])

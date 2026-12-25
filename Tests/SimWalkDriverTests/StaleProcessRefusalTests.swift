@@ -7,7 +7,7 @@ import Foundation
 import SimWalkTestSupport
 import Testing
 
-/// A long-lived process whose binary was replaced after it launched (SimWalk#306): an MCP server keeps the binary its agent session started with, so the refusal must say that, not send it to `install-hook` again.
+/// A long-lived process whose binary was replaced after it launched (SimWalk#306): an MCP server switches to the new binary once that has its runner, so the refusal names the missing pairing and the restart that is left if the switch fails.
 struct StaleProcessRefusalTests {
     private static let launched = String(repeating: "17", count: 32)
     private static let replaced = String(repeating: "3a", count: 32)
@@ -25,6 +25,22 @@ struct StaleProcessRefusalTests {
         #expect(thrown.description.contains("this simwalk process is running sha256 17171717"))
         #expect(thrown.description.contains("now holds sha256 3a3a3a3a"))
         #expect(thrown.description.contains("restart the agent session"))
+    }
+
+    /// A binary has a runner when an install paired one with its hash, or one stamped for that hash is shipped beside it; what an MCP server asks before it switches to it (SimWalk#311).
+    @Test
+    func aBinaryHasARunnerWhenOneIsPairedOrShippedForItsHash() throws {
+        let directory = try TemporaryDirectory()
+        let shipped = try ShippedTreeFixture(in: directory, commit: String(repeating: "c", count: 40), stampedFor: Self.launched)
+        let store = RunnerStore(directory: directory.url.appendingPathComponent("runner", isDirectory: true))
+
+        #expect(RunnerProject.hasRunner(forBinary: Self.launched, executable: shipped.binary, store: store))
+        #expect(!RunnerProject.hasRunner(forBinary: Self.replaced, executable: shipped.binary, store: store))
+
+        try FileManager.default.createDirectory(at: store.bindingsDirectory, withIntermediateDirectories: true)
+        let binding = RunnerStore.Binding(commit: "c", contentHash: "h", snapshot: "/nowhere", checkout: "/nowhere")
+        try JSONEncoder().encode(binding).write(to: store.bindingsDirectory.appendingPathComponent("\(Self.replaced).json"))
+        #expect(RunnerProject.hasRunner(forBinary: Self.replaced, executable: Self.executable, store: store))
     }
 
     /// The file still holds the launched bytes: the install-state refusal stands.

@@ -22,6 +22,8 @@ public enum WalkbookProblem: Equatable, Sendable, CustomStringConvertible {
     case collidingScreenIDs(slug: String, ids: [String])
     /// A screen states no route, so where it is reached from is whatever the previous screen left behind.
     case emptyRoute(screenID: String, index: Int)
+    /// A route holds `launch` beside other steps, where `launch` is only ever the whole route (SimWalk#314).
+    case launchNotAlone(screenID: String, index: Int, stepIndex: Int)
     /// A route step names an element by an empty label, which matches nothing and can never be attempted honestly.
     case blankRouteStepLabel(screenID: String, index: Int, stepIndex: Int)
     /// A `type` step names no text, so it would tap a field, type nothing, and report having driven it.
@@ -166,7 +168,9 @@ public enum WalkbookProblem: Equatable, Sendable, CustomStringConvertible {
         case let .collidingScreenIDs(slug, ids):
             "screen ids \(ids.map { "'\($0)'" }.joined(separator: ", ")) all file under '\(slug)' — they are one directory on disk, so their captures would overwrite each other"
         case let .emptyRoute(screenID, index):
-            "\(Self.subject(screenID, index)) has an empty route — a walk executes a plan, so every screen states how it is reached from launch"
+            "\(Self.subject(screenID, index)) has an empty route — a walk executes a plan, so every screen states how it is reached from launch; for the launch screen itself write \"route\": [{\"launch\":{}}]"
+        case let .launchNotAlone(screenID, index, stepIndex):
+            "\(Self.subject(screenID, index)) route step \(stepIndex) is `launch` beside other steps — drop `launch`, since every route starts from launch"
         case let .blankRouteStepLabel(screenID, index, stepIndex):
             "\(Self.subject(screenID, index)) route step \(stepIndex) has a blank label — it matches no element, so UNREACHABLE could not even name what it tried"
         case let .blankTypedText(screenID, index, stepIndex):
@@ -299,7 +303,7 @@ public enum WalkbookProblem: Equatable, Sendable, CustomStringConvertible {
             Self.screenIndex(inPath: path).map(PlaceholderScope.screen) ?? .walkbook
         case .undecodable:
             nil
-        case .blankWalkName, .blankAppBundleID, .noScreens, .blankScreenID, .duplicateScreenID, .collidingScreenIDs, .emptyRoute,
+        case .blankWalkName, .blankAppBundleID, .noScreens, .blankScreenID, .duplicateScreenID, .collidingScreenIDs, .emptyRoute, .launchNotAlone,
              .blankRouteStepLabel, .blankTypedText, .longPressSecondsOutOfRange, .unknownSwipeDirection, .unknownScrollPosition, .malformedTapPoint, .tapPointOutsideElement, .tapPointOffScreen, .tapPointFractionalWithoutLabel, .malformedDragPoint, .dragPointOutsideElement, .dragPointOffScreen, .dragPointFractionalWithoutLabel, .dragHoldOutOfRange, .dragSecondsOutOfRange, .noCaptureStates, .duplicateCaptureState, .unknownDynamicTypeSize, .unknownLocale,
              .emptyLaunchCondition, .blankLaunchCondition, .animationsInStateEnvironment, .unknownPermission, .locationOutOfRange, .nonPositiveSettle, .emptyBudgets, .negativeBudget, .measureIterationsOutOfRange, .blankExpect, .paddedExpect, .emptyExpectMenu, .blankExpectMenuLabel, .paddedExpectMenuLabel, .emptyExpectValues, .blankExpectValueLabel, .paddedExpectValueLabel, .blankExpectValue, .unknownKey, .misplacedKey, .mangledExpect, .placeholderInTabStep,
              .placeholderInSystemTapStep, .ownerInSystemTapStep, .atLaunchAfterFirstStep, .unopenableURL, .emptyOracleCommand, .unknownPrivacyService, .privacyGrantedAndRevoked, .privacyGrantUndoneByReset, .figuresWithoutOracle, .emptyFigures,

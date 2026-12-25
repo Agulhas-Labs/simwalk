@@ -10,9 +10,19 @@ import SimWalkCore
 public enum LeaseError: Error, Equatable, CustomStringConvertible {
     /// The device carries a live lease the caller did not present.
     case held(udid: String, holderPID: Int32, expiresAt: Date)
+    /// The same refusal, for a lease the caller's own session holds: its token may be lost, or another agent of the session may be using the device.
+    case heldByThisSession(udid: String, holderPID: Int32, expiresAt: Date)
     /// A lease file that does not decode — never reclaimed, since what cannot be read cannot be judged free.
     case unreadable(path: String)
     case noSuchLease
+    /// A release by device that names no leased device: a name, part of a UDID, or a device with no lease.
+    ///
+    /// It carries nothing of what was passed: a token given to `--device` by mistake would otherwise be printed, and written to the usage log.
+    case noLeaseOnDevice
+    /// A release by device of a lease another session took, which only its token releases.
+    case notThisSessionsLease(udid: String, holderPID: Int32, expiresAt: Date)
+    /// A release by device while the live session `sessionID` has its runner on it: ending that session is what hands the device back.
+    case liveSessionOnDevice(udid: String, sessionID: String)
     case expired(udid: String, expiresAt: Date)
     /// A lease whose holder has exited: reclaimable by anyone, so renewing it would keep nobody off the device.
     case holderExited(udid: String, holderPID: Int32)
@@ -35,10 +45,18 @@ public enum LeaseError: Error, Equatable, CustomStringConvertible {
         switch self {
         case let .held(udid, pid, expiresAt):
             "\(udid) is leased by pid \(pid) until \(Self.time(expiresAt)) — take a device of your own (`simwalk lease acquire`), or pass that lease's token with --lease; nothing on the device was touched"
+        case let .heldByThisSession(udid, pid, expiresAt):
+            "\(Self.held(udid: udid, holderPID: pid, expiresAt: expiresAt)). This session holds that lease, and another agent of the session may be using the device; if the lease is your own, `simwalk session end <id>` ends a live session that holds it (`simwalk session list` shows them), and `simwalk lease release --device \(udid)` ends it otherwise"
         case let .unreadable(path):
             "the lease at \(path) cannot be read, so the device is treated as held — remove the file if no walk holds it"
         case .noSuchLease:
             "no lease carries that token — it was released, or reclaimed after it expired; `simwalk lease list` shows what is held"
+        case .noLeaseOnDevice:
+            "no lease is on a device with that UDID — --device takes the full UDID `simwalk lease list` prints, never a name; nothing was released"
+        case let .notThisSessionsLease(udid, pid, expiresAt):
+            "the lease on \(udid) is held by pid \(pid) until \(Self.time(expiresAt)), which is not this session — --device releases only a lease this session took, and any other takes its token (`simwalk lease release <token>`); nothing on the device was touched"
+        case let .liveSessionOnDevice(udid, sessionID):
+            "live session \(sessionID) is on \(udid) and its runner is still running — `simwalk session end \(sessionID)` ends it and hands the device back, releasing the lease too if the session took it; nothing was released and nothing on the device was touched"
         case let .expired(udid, expiresAt):
             "the lease on \(udid) expired at \(Self.time(expiresAt)) — release it and acquire again"
         case let .holderExited(udid, pid):
@@ -84,6 +102,15 @@ public enum LeaseError: Error, Equatable, CustomStringConvertible {
         }
     }
 
+    /// Runs a call that takes a lease, turning a refusal over a lease that `sessionHolder` holds into ``heldByThisSession(udid:holderPID:expiresAt:)`` and letting every other error through.
+    public static func explaining<T>(toSession sessionHolder: Int32, _ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let LeaseError.held(udid, holderPID, expiresAt) where HolderProcess.isSession(sessionHolder, holding: holderPID) {
+            throw LeaseError.heldByThisSession(udid: udid, holderPID: holderPID, expiresAt: expiresAt)
+        }
+    }
+
     /// Takes a walk claim on `udid`, refusing as the lease store itself does when the claim cannot be written.
     ///
     /// `WalkClaim.take` throws what `FileManager` and `Data.write` throw — Cocoa errors, never a `LeaseStoreError` — so `mapping` alone let them through to be logged under a call site's default kind, `runnerFailed`, for a refusal that is the machine's store and not the runner. They become `storeFailed` naming the lease store's directory, which classifies as `toolError`.
@@ -107,7 +134,7 @@ extension LeaseError: UsageFailureClassifiable {
     /// A lease somebody else holds, a token that holds nothing and a booted clone source are all the caller's argument meeting the machine as it is; a store or a device that would not do what was asked is the machine.
     public var usageFailureKind: UsageFailureKind {
         switch self {
-        case .held, .unreadable, .noSuchLease, .expired, .holderExited, .noUnleasedDevice, .noShutDownDevice, .cloneSourceBooted, .awaitingDeletion, .notPhysicalLease: .inputRefused
+        case .held, .heldByThisSession, .unreadable, .noSuchLease, .noLeaseOnDevice, .notThisSessionsLease, .liveSessionOnDevice, .expired, .holderExited, .noUnleasedDevice, .noShutDownDevice, .cloneSourceBooted, .awaitingDeletion, .notPhysicalLease: .inputRefused
         case .deviceNotDeleted, .deviceNotShutDown: .deviceLeftBad
         case .storeFailed: .toolError
         }

@@ -40,9 +40,29 @@ struct MCPCommand: AsyncParsableCommand {
             session: ProcessInfo.processInfo.environment["CLAUDE_CODE_SESSION_ID"],
             answering: { try MCPToolRunner.answer(tool: $0, arguments: $1, cancellation: $2, started: $3) },
             environment: ProcessInfo.processInfo.environment,
-            guidePaths: Self.guidePaths(environment: ProcessInfo.processInfo.environment)
+            guidePaths: Self.guidePaths(environment: ProcessInfo.processInfo.environment),
+            handover: Self.handover()
         )
         await server.run()
+    }
+
+    /// The hand-over to a binary installed over this one (SimWalk#311): same path, arguments and pid.
+    private static func handover() -> BinaryHandover? {
+        guard let url = LaunchedBinary.url else { return nil }
+        return BinaryHandover(
+            launched: (file: LaunchedBinary.launched.file, hash: LaunchedBinary.hash),
+            file: { BinaryHandover.File(at: url) },
+            hash: { LaunchedBinary.hashNow(url) },
+            hasRunner: { RunnerProject.hasRunner(forBinary: $0, executable: url) },
+            replaceProcess: { client in
+                ProcessImage.replace(
+                    with: url.path,
+                    arguments: CommandLine.arguments,
+                    environment: BinaryHandover.environment(ProcessInfo.processInfo.environment, client: client)
+                )
+            },
+            log: StandardStreams.emitError
+        )
     }
 
     /// Where the guide and `Docs/Reference.md` are for this process, resolved once: the installed rule, then the tree beside a packaged binary or the checkout a development build was compiled from.
